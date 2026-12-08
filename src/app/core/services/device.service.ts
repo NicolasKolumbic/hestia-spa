@@ -107,22 +107,39 @@ export class DeviceService implements OnDestroy {
             this.getAllDevices().subscribe();
         });
         this.wsSubscriptions.push(connectSub);
+
+        // 3. Purge in-memory tenant devices & pending watchdogs on logout or account switch (HESTIA-BUG-008)
+        if (this.#ws.sessionReset$) {
+            const resetSub = this.#ws.sessionReset$.subscribe(() => {
+                this.resetState();
+            });
+            this.wsSubscriptions.push(resetSub);
+        }
     }
 
-    ngOnDestroy(): void {
-        this.faultInjector?.disarm();
-
-        // 1. Clean up all active watchdog timers
+    /**
+     * Purges all cached devices, active watchdogs, and pending reconciliations
+     * to prevent cross-user state leakage in shared browser sessions.
+     */
+    resetState(): void {
         for (const [channelId] of this.activeWatchdogs) {
             this.cancelWatchdog(channelId);
         }
         this.activeWatchdogs.clear();
 
-        // 2. Cancel any pending HTTP reconciliations
         for (const [, sub] of this.activeReconciliations) {
             sub.unsubscribe();
         }
         this.activeReconciliations.clear();
+
+        this.devices.set([]);
+    }
+
+    ngOnDestroy(): void {
+        this.faultInjector?.disarm();
+
+        // 1 & 2. Clean up watchdogs, reconciliations, and cached devices
+        this.resetState();
 
         // 3. Unsubscribe WebSocket listeners
         for (const sub of this.wsSubscriptions) {

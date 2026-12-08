@@ -51,7 +51,7 @@ export const socketConfig: SocketIoConfig = {
   url: getSocketUrl(),
   options: {
     transports: ['websocket'],
-    autoConnect: true,
+    autoConnect: false,
     withCredentials: true
   }
 };

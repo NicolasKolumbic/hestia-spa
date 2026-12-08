@@ -1,16 +1,24 @@
 import { Injectable } from '@angular/core';
 import { Socket } from 'ngx-socket-io';
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 
 @Injectable({
     providedIn: 'root'
 })
 export class WebSocketService {
+    readonly #sessionReset$ = new Subject<void>();
+
+    /**
+     * Emits whenever the authenticated user session is cleared or switched,
+     * allowing stateful realtime services (e.g. DeviceService) to purge in-memory data.
+     */
+    readonly sessionReset$: Observable<void> = this.#sessionReset$.asObservable();
+
     constructor(private socket: Socket) { }
 
     /**
      * Connect to the socket server explicitly.
-     * Useful if autoConnect is false.
+     * Useful when autoConnect is false.
      */
     connect(): void {
         this.socket.connect();
@@ -21,6 +29,22 @@ export class WebSocketService {
      */
     disconnect(): void {
         this.socket.disconnect();
+    }
+
+    /**
+     * Forces a fresh WebSocket handshake so the server re-reads the current
+     * authenticated session cookie and joins only the new user's tenant rooms.
+     */
+    reconnect(): void {
+        this.socket.disconnect();
+        this.socket.connect();
+    }
+
+    /**
+     * Signals dependent realtime services to clear cached tenant state.
+     */
+    resetSession(): void {
+        this.#sessionReset$.next();
     }
 
     /**

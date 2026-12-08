@@ -1,10 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable, Subject, tap } from 'rxjs';
+import { finalize, Observable, Subject } from 'rxjs';
 import { Environment } from './environment';
 import { LoggedResponseDto } from '@core/domain/dtos/logged-user-response.dto';
 import { User } from '@core/domain/models/user';
 import { SessionStorageService } from './session-storage.service';
+import { WebSocketService } from './websocket.service';
 
 @Injectable({
   providedIn: 'root'
@@ -14,21 +15,23 @@ export class AuthService {
   readonly #http = inject(HttpClient);
   readonly #environment = inject(Environment);
   readonly #session = inject(SessionStorageService);
+  readonly #ws = inject(WebSocketService);
 
   #user$ = new Subject<User>();
-  #user!: User;
+  #user: User | undefined;
 
   get user$(): Observable<User> {
     return this.#user$.asObservable();
   }
 
   get user(): User {
-    return this.#user;
+    return this.#user!;
   }
 
   constructor() {
     if (this.#session.has('user')) {
       this.#user = new User(this.#session.get('user')!);
+      this.#ws.connect();
     }
   }
 
@@ -45,9 +48,18 @@ export class AuthService {
   }
 
   logout(): Observable<any> {
-    return this.#http.post(`${this.#environment.apiUrl}/auth/logout`, {}).pipe(tap(() => {
-      this.#session.remove('user');
-    }));
+    return this.#http.post(`${this.#environment.apiUrl}/auth/logout`, {}).pipe(
+      finalize(() => {
+        this.clearLocalSession();
+      })
+    );
+  }
+
+  clearLocalSession(): void {
+    this.#session.remove('user');
+    this.#user = undefined;
+    this.#ws.disconnect();
+    this.#ws.resetSession();
   }
 
   generate2faSecret(): Observable<{ secret: string; otpauthUrl: string; qrCode: string }> {
@@ -63,8 +75,10 @@ export class AuthService {
   }
 
   setUser(user: LoggedResponseDto): void {
+    this.#ws.resetSession();
     this.#session.set('user', user);
     this.#user = new User(user);
     this.#user$.next(this.#user);
+    this.#ws.reconnect();
   }
 }
