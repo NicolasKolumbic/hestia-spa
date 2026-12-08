@@ -14,6 +14,7 @@ describe('DeviceService', () => {
   let mockWsService: any;
   let channelUpdateSubject: Subject<any>;
   let connectSubject: Subject<any>;
+  let sessionResetSubject: Subject<void>;
 
   const mockCameraDevice = new Device({
     id: 'cam-1',
@@ -78,9 +79,11 @@ describe('DeviceService', () => {
   beforeEach(() => {
     channelUpdateSubject = new Subject<any>();
     connectSubject = new Subject<any>();
+    sessionResetSubject = new Subject<void>();
 
     mockWsService = {
       connect: jasmine.createSpy('connect'),
+      sessionReset$: sessionResetSubject.asObservable(),
       listen: jasmine.createSpy('listen').and.callFake((event: string) => {
         if (event === 'channelUpdate') return channelUpdateSubject.asObservable();
         if (event === 'connect') return connectSubject.asObservable();
@@ -863,5 +866,16 @@ describe('DeviceService', () => {
       expect(updated.uncertainReason).toBeUndefined();
       expect(updated.lastUncertainCommand?.commandId).toBe('cmd-old-timeout');
     }));
+  });
+
+  describe('Session Reset Isolation (HESTIA-BUG-008)', () => {
+    it('purges cached devices when WebSocketService emits sessionReset$', () => {
+      service.devices.set([mockLightDevice, mockCameraDevice]);
+      expect(service.devices().length).toBe(2);
+
+      sessionResetSubject.next();
+
+      expect(service.devices().length).toBe(0);
+    });
   });
 });
