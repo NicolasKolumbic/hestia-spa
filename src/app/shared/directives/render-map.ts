@@ -2,6 +2,12 @@ import { AfterViewInit, Directive, effect, ElementRef, inject, input, output } f
 import { map, Marker, marker, icon, Map, tileLayer, LeafletMouseEvent } from 'leaflet';
 import { timer } from 'rxjs';
 
+export function buildSafePopupElement(label: string): HTMLElement {
+  const el = document.createElement('b');
+  el.textContent = label;
+  return el;
+}
+
 @Directive({
   selector: '[htaRenderMap]'
 })
@@ -98,9 +104,10 @@ export class RenderMap implements AfterViewInit {
       });
     }
 
-    if (this.name()) {
+    const label = this.name();
+    if (label) {
       this.#marker.unbindPopup();
-      this.#marker.bindPopup(`<b>${this.name()}</b>`).openPopup();
+      this.#marker.bindPopup(buildSafePopupElement(label)).openPopup();
     }
 
     if (recenter) {
