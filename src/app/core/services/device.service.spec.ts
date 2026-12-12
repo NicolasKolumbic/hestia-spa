@@ -878,4 +878,28 @@ describe('DeviceService', () => {
       expect(service.devices().length).toBe(0);
     });
   });
+
+  describe('HTTP 409 Watchdog Preservation (HESTIA-BUG-020)', () => {
+    it('does NOT cancel active watchdog when a concurrent updateChannelState receives HTTP 409', () => {
+      service.devices.set([mockLightDevice]);
+      service.startWatchdog('ch-light', 'cmd-inflight-1');
+      const cancelSpy = spyOn(service, 'cancelWatchdog').and.callThrough();
+
+      let errStatus = 0;
+      service.updateChannelState('ch-light', { isOn: true }).subscribe({
+        error: (err) => {
+          errStatus = err.status;
+        },
+      });
+
+      const req = httpMock.expectOne('http://localhost:3000/api/device-channels/ch-light');
+      req.flush(
+        { message: 'Existe un comando en curso' },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      expect(errStatus).toBe(409);
+      expect(cancelSpy).not.toHaveBeenCalled();
+    });
+  });
 });

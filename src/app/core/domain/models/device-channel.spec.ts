@@ -234,5 +234,47 @@ describe('DeviceChannel Model', () => {
       expect(channel.uncertainReason).toBeUndefined();
       expect(channel.lastUncertainCommand?.commandId).toBe('cmd-timeout-1');
     });
+
+    it('should return isUncertain=true after a prior historical confirmation when a later command times out (HESTIA-BUG-020)', () => {
+      const channel = new DeviceChannel(
+        createChannelDto({
+          isOn: true,
+          payload: {
+            lastProcessedCommandId: 'cmd-old-confirmed-1',
+            lastConfirmedAt: '2026-11-14T21:00:00.000Z',
+            lastUncertainCommand: {
+              commandId: 'cmd-new-timeout-2',
+              status: 'TIMED_OUT',
+              reason: 'Tiempo de espera agotado',
+              reconciledAt: '2026-11-14T22:00:00.000Z',
+              requestedState: { isOn: false },
+            },
+          },
+        }),
+      );
+
+      expect(channel.isUncertain).toBeTrue();
+      expect(channel.uncertainReason).toBe('Tiempo de espera agotado');
+    });
+
+    it('should return isUncertain=true when pendingState.status is TIMED_OUT (HESTIA-BUG-020)', () => {
+      const channel = new DeviceChannel(
+        createChannelDto({
+          isOn: false,
+          payload: {
+            lastProcessedCommandId: 'cmd-old-confirmed-1',
+            lastConfirmedAt: '2026-11-14T21:00:00.000Z',
+            pendingState: {
+              commandId: 'cmd-new-timeout-3',
+              requestedState: { isOn: true },
+              status: 'TIMED_OUT',
+              requestedAt: '2026-11-14T22:00:00.000Z',
+            },
+          },
+        }),
+      );
+
+      expect(channel.isUncertain).toBeTrue();
+    });
   });
 });
