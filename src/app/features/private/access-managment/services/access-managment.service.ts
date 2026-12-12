@@ -68,7 +68,13 @@ export class AccessManagmentService {
     }
 
     inviteUser(payload: InviteUserPayload): Observable<GridResponse<UserManagment>> {
-        return this.#http.post<InviteUserResult>(`${this.apiUrl}/users/invite`, payload).pipe(switchMap(() => this.listUsers({})))
+        return this.#http.post<InviteUserResult>(`${this.apiUrl}/users/invite`, payload).pipe(switchMap(() => this.listUsers({})));
+    }
+
+    inviteUserForClient(payload: InviteUserPayload, clientId: string): Observable<InviteUserResult> {
+        return this.#http.post<InviteUserResult>(`${this.apiUrl}/users/invite`, payload, {
+            headers: { 'x-client-id': clientId },
+        });
     }
 
     updateRoleAssignment(userId: string, payload: UpdatePermissionRequestDto): Observable<GridResponse<UserManagment>> {

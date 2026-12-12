@@ -14,6 +14,8 @@ import { ExtendedClient } from '@core/domain/models/extended-client';
 import { QueryResponse } from '@shared/abstractions/grid-response.dto';
 import { GridCardsPaginator } from '@shared/abstractions/grid-cards/grid-cards-paginator';
 import { UserDetailForm } from '../access-managment/components/user-detail-form/user-detail-form';
+import { AccessManagmentService } from '../access-managment/services/access-managment.service';
+import { InviteUserPayload } from '../access-managment/interfaces/invite-user-payload.interface';
 
 @Component({
   selector: 'hta-client-managment',
@@ -30,6 +32,7 @@ export class ClientManagment implements OnInit {
 
   #drawerManagerService = inject(DrawerManagerService);
   #clientsService = inject(ClientsService);
+  #accessManagmentService = inject(AccessManagmentService);
 
   ngOnInit(): void {
     this.#load();
@@ -64,13 +67,18 @@ export class ClientManagment implements OnInit {
   }
 
   setOwner(client: ExtendedClient) {
-    const drawerRef = this.#drawerManagerService.open<ExtendedClient>({
+    const drawerRef = this.#drawerManagerService.open<InviteUserPayload>({
       component: UserDetailForm,
       title: 'Establecer usuario por defecto',
     });
 
-    drawerRef.confirmed().subscribe((client) => {
-      console.log(client);
+    drawerRef.confirmed().subscribe((payload: InviteUserPayload) => {
+      if (!payload?.email) {
+        return;
+      }
+      this.#accessManagmentService.inviteUserForClient(payload, client.clientId).subscribe(() => {
+        this.#load();
+      });
     });
   }
 

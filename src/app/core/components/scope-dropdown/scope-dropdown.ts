@@ -20,19 +20,19 @@ export class ScopeDropdown implements OnInit {
   options: DropdownOption[] = [
     {
       label: 'Cliente',
-      value: 'cliente'
+      value: 'CLIENT'
     },
     {
       label: 'Sitio',
-      value: 'sitio'
+      value: 'SITE'
     },
     {
       label: 'Zona',
-      value: 'zona'
+      value: 'ZONE'
     },
     {
       label: 'Dispositivo',
-      value: 'dispositivo'
+      value: 'DEVICE'
     }
   ];
 
