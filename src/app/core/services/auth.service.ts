@@ -39,8 +39,11 @@ export class AuthService {
     return this.#http.post<LoggedResponseDto>(`${this.#environment.apiUrl}/auth/login`, credentials);
   }
 
-  verify2fa(token: string, code: string): Observable<any> {
-    return this.#http.post(`${this.#environment.apiUrl}/2fa/authenticate`, { token, code });
+  verify2fa(token: string, code: string): Observable<LoggedResponseDto & { success?: boolean }> {
+    return this.#http.post<LoggedResponseDto & { success?: boolean }>(
+      `${this.#environment.apiUrl}/2fa/authenticate`,
+      { token, code }
+    );
   }
 
   register(data: any): Observable<any> {
@@ -62,12 +65,15 @@ export class AuthService {
     this.#ws.resetSession();
   }
 
-  generate2faSecret(): Observable<{ secret: string; otpauthUrl: string; qrCode: string }> {
-    return this.#http.post<{ secret: string; otpauthUrl: string; qrCode: string }>(`${this.#environment.apiUrl}/2fa/generate`, {});
+  generate2faSecret(): Observable<{ qrCode: string }> {
+    return this.#http.post<{ qrCode: string }>(`${this.#environment.apiUrl}/2fa/generate`, {});
   }
 
-  turnOn2fa(code: string): Observable<any> {
-    return this.#http.post(`${this.#environment.apiUrl}/2fa/turn-on`, { twoFactorAuthenticationCode: code });
+  turnOn2fa(code: string): Observable<{ success: boolean }> {
+    return this.#http.post<{ success: boolean }>(
+      `${this.#environment.apiUrl}/2fa/turn-on`,
+      { twoFactorAuthenticationCode: code }
+    );
   }
 
   getProfile(): Observable<any> {

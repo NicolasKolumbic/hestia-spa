@@ -2,13 +2,18 @@
     <div class="sm:mx-auto sm:w-full sm:max-w-sm">
         <h2
             class="text-center text-2xl font-bold leading-9 tracking-tight text-[var(--surface-900)] dark:text-[var(--surface-0)]">
-            {{ show2fa ? 'Autenticación de Dos Factores' : 'Inicia sesión en tu cuenta' }}
+            {{ show2fa() ? 'Autenticación de Dos Factores' : 'Inicia sesión en tu cuenta' }}
         </h2>
     </div>
 
     <div class="mt-10 sm:mx-auto sm:w-full sm:max-w-sm">
+        @if (errorMessage(); as error) {
+        <p-message severity="error" [text]="error" styleClass="w-full mb-4"></p-message>
+        }
+
+        @if (!show2fa()) {
         <!-- Login Form -->
-        <form *ngIf="!show2fa" [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="space-y-6">
+        <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="space-y-6">
             @let password = loginForm.controls['password'];
             <div>
                 <hta-float-label-input label="Email" id="email" formControlName="email" />
@@ -40,7 +45,7 @@
                 </label>
             </div>
             <div>
-                <p-button label="Iniciar Sesión" type="submit"
+                <p-button label="Iniciar Sesión" type="submit" [loading]="loading()"
                     styleClass="w-full !bg-orange-600 !border-orange-600 hover:!bg-orange-500 hover:!border-orange-500 text-white font-bold py-3 shadow-lg shadow-orange-500/20"></p-button>
 
             </div>
@@ -55,9 +60,9 @@
                 </p>
             </div>
         </form>
-
+        } @else {
         <!-- 2FA Form -->
-        <form *ngIf="show2fa" [formGroup]="twoFactorForm" (ngSubmit)="onVerify2fa()" class="space-y-6">
+        <form [formGroup]="twoFactorForm" (ngSubmit)="onVerify2fa()" class="space-y-6">
             <div>
                 <label for="code"
                     class="block text-sm font-medium leading-6 text-[var(--surface-900)] dark:text-[var(--surface-0)]">Código
@@ -71,14 +76,15 @@
             </div>
 
             <div>
-                <p-button label="Verificar Código" type="submit" styleClass="w-full"
+                <p-button label="Verificar Código" type="submit" styleClass="w-full" [loading]="loading()"
                     [disabled]="twoFactorForm.invalid"></p-button>
             </div>
 
             <div class="text-center mt-4">
-                <button type="button" (click)="show2fa = false" class="text-sm text-orange-600 hover:underline">Volver
+                <button type="button" (click)="cancel2fa()" class="text-sm text-orange-600 hover:underline">Volver
                     al inicio de sesión</button>
             </div>
         </form>
+        }
     </div>
 </div>
