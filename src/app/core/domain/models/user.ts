@@ -18,7 +18,7 @@ export class User {
         this.lastName = lastName;
         this.email = email;
         this.picture = picture;
-        this.clients = clients.map((client) => new Client(client));
+        this.clients = (clients ?? []).map((client) => new Client(client));
         this.userId = id;
     }
 }

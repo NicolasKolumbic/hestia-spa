@@ -1,7 +1,7 @@
 import { HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
 import { AuthService } from './auth.service';
 import { Environment } from './environment';
-import { inject } from '@angular/core';
 
 export const clientContextInterceptor: HttpInterceptorFn = (req, next) => {
   const env = inject(Environment);
@@ -11,14 +11,17 @@ export const clientContextInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
 
-  // TODO: Read this dynamically from a global state/store once implemented
+  if (req.headers.has('x-client-id')) {
+    return next(req);
+  }
+
   const auth = inject(AuthService);
+  const clientId =
+    auth.activeClientId ?? auth.user?.clients?.[0]?.clientId ?? null;
 
-  if (auth.user && auth.user.clients && auth.user.clients.length > 0) {
-    const clientId = auth.user.clients[0].clientId;
-
+  if (clientId) {
     const modifiedReq = req.clone({
-      headers: req.headers.set('x-client-id', clientId)
+      headers: req.headers.set('x-client-id', clientId),
     });
 
     return next(modifiedReq);
