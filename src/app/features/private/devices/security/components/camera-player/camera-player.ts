@@ -192,7 +192,11 @@ export class CameraPlayer implements OnInit {
 
                     this.#retryCount = 0;
                     this.retryAttempt.set(0);
-                    this.playerState.set('playing');
+                    // Only transition to 'playing' once WhepPlayerService confirms ICE/media connection
+                    // (or when <video> emits 'playing'), never prematurely right after SDP exchange.
+                    if (this.#whepService.state() === 'playing') {
+                        this.playerState.set('playing');
+                    }
                 } catch (error: any) {
                     if (this.#currentGeneration !== generation) {
                         return;
@@ -221,7 +225,8 @@ export class CameraPlayer implements OnInit {
         }
 
         const status = error?.status;
-        const msg: string = error?.message || '';
+        const errorCode: string = String(error?.error?.code ?? error?.code ?? '').toUpperCase();
+        const msg: string = error?.error?.message || error?.message || '';
 
         // Permanent authorization errors: 401, 403, or permissions
         if (
@@ -238,6 +243,36 @@ export class CameraPlayer implements OnInit {
             this.retryAttempt.set(0);
             this.#whepService.disconnect();
             return;
+        }
+
+        // Structured 409 / 503 conflict or availability errors mapped by error.error.code
+        if (status === 409 || errorCode) {
+            const unavailableCodes: Record<string, string> = {
+                GATEWAY_OFFLINE: 'El Gateway local se encuentra desconectado.',
+                CAMERA_OFFLINE: 'La cámara se encuentra fuera de línea.',
+                CAMERA_DISABLED: 'La cámara está deshabilitada.',
+                STREAM_UNAVAILABLE: 'La transmisión no está disponible en este momento.',
+                MAX_READERS_REACHED: 'Se alcanzó el límite máximo de visualizaciones simultáneas para esta cámara.',
+                STREAM_SESSION_CONFLICT: 'Existe una sesión de transmisión en conflicto. Intentá reconectar.',
+            };
+
+            if (errorCode && unavailableCodes[errorCode]) {
+                this.playerState.set('unavailable');
+                this.playerErrorMessage.set(unavailableCodes[errorCode]);
+                this.#retryCount = 0;
+                this.retryAttempt.set(0);
+                return;
+            }
+
+            if (status === 409) {
+                this.playerState.set('unavailable');
+                this.playerErrorMessage.set(
+                    msg || 'La cámara no está disponible temporalmente por conflicto de sesión.'
+                );
+                this.#retryCount = 0;
+                this.retryAttempt.set(0);
+                return;
+            }
         }
 
         // Camera not found / unavailable: 404
@@ -330,6 +365,15 @@ export class CameraPlayer implements OnInit {
         this.retryAttempt.set(0);
         this.playerState.set('stopped');
         this.playerErrorMessage.set(null);
+    }
+
+    /**
+     * Called by <video (playing)> when real video frames start rendering.
+     */
+    onVideoPlaying(): void {
+        if (this.playerState() === 'connecting' || this.#whepService.state() === 'playing') {
+            this.playerState.set('playing');
+        }
     }
 
     /**

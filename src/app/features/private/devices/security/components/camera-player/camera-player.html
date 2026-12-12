@@ -5,6 +5,7 @@
         autoplay
         playsinline
         [muted]="isMuted()"
+        (playing)="onVideoPlaying()"
         class="w-full h-full object-contain"
         [class.invisible]="state() !== 'playing'"
     ></video>

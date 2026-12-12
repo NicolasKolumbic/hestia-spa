@@ -8,20 +8,25 @@ export const DEFAULT_RTC_CONFIGURATION: RTCConfiguration = {
     ]
 };
 
+/** Timeout strictly dedicated to the WHEP HTTP POST signaling exchange (independent of ICE gathering). */
+export const WHEP_POST_TIMEOUT_MS = 15000;
+export const ICE_GATHERING_TIMEOUT_MS = 1500;
+
 @Injectable()
 export class WhepPlayerService {
     #peerConnection: RTCPeerConnection | null = null;
     #resourceLocation: string | null = null;
     #activeWhepUrl: string | null = null;
     #connectAbortController: AbortController | null = null;
+    #sessionAttemptId = 0;
 
-    #muteTimer: any = null;
-    #statsInterval: any = null;
-    #lastFramesReceived: number | null = null;
-    #consecutiveZeroFrames: number = 0;
+    #muteTimer: ReturnType<typeof setTimeout> | null = null;
+    #statsInterval: ReturnType<typeof setInterval> | null = null;
+    #lastVideoMetric: number | null = null;
+    #consecutiveZeroFrames = 0;
 
     /**
-     * Callback triggered when a stream interruption, freeze, or track end is detected.
+     * Callback triggered when a stream interruption, freeze, or video track end is detected.
      */
     onStreamInterrupted?: () => void;
 
@@ -31,34 +36,39 @@ export class WhepPlayerService {
 
     /**
      * Connects to MediaMTX using the WHEP standard protocol.
-     * Starts by establishing a local RTCPeerConnection with recvonly transceivers and STUN configuration,
-     * gathers candidates, sends the SDP offer with Authorization Bearer header, and sets the remote SDP answer.
-     * Supports cancellation and explicit timeout (10s).
+     * - Each connect() attempt is isolated by a monotonic sessionAttemptId and its own AbortController.
+     * - ICE gathering (1.5s cap) runs independently from the WHEP POST signaling timeout (15s),
+     *   accommodating MediaMTX's 10s RTSP cold-start budget over 4G/5G.
+     * - Transitions to 'playing' only when ICE/PeerConnection actually connects (never prematurely on ontrack).
      */
     async connect(
         whepUrl: string,
         streamToken: string,
         rtcConfig?: RTCConfiguration
     ): Promise<MediaStream> {
-        // Disconnect previous session if any exists
-        await this.disconnect();
+        // Synchronously release any previous session and terminate its WHEP resource without blocking new attempt
+        const previousDeleteUrl = this.#releaseActiveSessionLocally();
+        if (previousDeleteUrl) {
+            void this.#sendWhepDelete(previousDeleteUrl);
+        }
 
+        const attemptId = ++this.#sessionAttemptId;
         this.#activeWhepUrl = whepUrl;
         this.state.set('connecting');
         this.errorMessage.set(null);
 
-        this.#connectAbortController = new AbortController();
-        const currentAbortController = this.#connectAbortController;
+        const currentAbortController = new AbortController();
+        this.#connectAbortController = currentAbortController;
 
         let isTimeout = false;
-        const timeoutTimer = setTimeout(() => {
-            isTimeout = true;
-            try {
-                currentAbortController.abort(new DOMException('Timeout', 'TimeoutError'));
-            } catch {
-                currentAbortController.abort();
+        let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const clearPostTimeout = () => {
+            if (timeoutTimer !== null) {
+                clearTimeout(timeoutTimer);
+                timeoutTimer = null;
             }
-        }, 10000);
+        };
 
         try {
             // 1. Instantiate RTCPeerConnection with provided or default STUN/ICE configuration
@@ -73,17 +83,26 @@ export class WhepPlayerService {
             pc.addTransceiver('video', { direction: 'recvonly' });
             pc.addTransceiver('audio', { direction: 'recvonly' });
 
-            // 3. Setup event listeners
+            // 3. Setup event listeners guarded by attemptId
             pc.ontrack = (event: RTCTrackEvent) => {
+                if (attemptId !== this.#sessionAttemptId || this.#peerConnection !== pc) {
+                    return;
+                }
+
                 const track = event.track;
-                if (track) {
+                // Only monitor video track mute/ended events: muted/absent audio on RTSP cameras
+                // must NEVER trigger false stream interruptions every 2.5s.
+                if (track && track.kind === 'video') {
                     track.onmute = () => {
-                        this.#startMuteToleranceTimer();
+                        if (attemptId !== this.#sessionAttemptId) return;
+                        this.#startMuteToleranceTimer(attemptId);
                     };
                     track.onunmute = () => {
+                        if (attemptId !== this.#sessionAttemptId) return;
                         this.#clearMuteToleranceTimer();
                     };
                     track.onended = () => {
+                        if (attemptId !== this.#sessionAttemptId) return;
                         this.#clearMuteToleranceTimer();
                         this.onStreamInterrupted?.();
                     };
@@ -99,12 +118,22 @@ export class WhepPlayerService {
                     }
                     this.mediaStream.set(incomingStream);
                 }
-                this.state.set('playing');
-                this.#startStatsMonitoring();
+
+                // Transition to 'playing' only if ICE/PeerConnection is already connected
+                const iceConnected =
+                    pc.iceConnectionState === 'connected' ||
+                    pc.iceConnectionState === 'completed' ||
+                    pc.connectionState === 'connected';
+                if (iceConnected) {
+                    this.state.set('playing');
+                }
+                this.#startStatsMonitoring(attemptId);
             };
 
             pc.onconnectionstatechange = () => {
-                if (!this.#peerConnection) return;
+                if (attemptId !== this.#sessionAttemptId || this.#peerConnection !== pc) {
+                    return;
+                }
                 const cState = pc.connectionState;
                 if (cState === 'connected') {
                     this.state.set('playing');
@@ -121,7 +150,9 @@ export class WhepPlayerService {
             };
 
             pc.oniceconnectionstatechange = () => {
-                if (!this.#peerConnection) return;
+                if (attemptId !== this.#sessionAttemptId || this.#peerConnection !== pc) {
+                    return;
+                }
                 const iceState = pc.iceConnectionState;
                 if (iceState === 'connected' || iceState === 'completed') {
                     this.state.set('playing');
@@ -138,19 +169,22 @@ export class WhepPlayerService {
             };
 
             // Check if cancelled before proceeding
-            if (currentAbortController.signal.aborted) {
+            if (currentAbortController.signal.aborted || attemptId !== this.#sessionAttemptId) {
                 throw new DOMException('Aborted before SDP offer', 'AbortError');
             }
 
             // 4. Create and set local SDP Offer
             const offer = await pc.createOffer();
+            if (currentAbortController.signal.aborted || attemptId !== this.#sessionAttemptId) {
+                throw new DOMException('Connection aborted by user', 'AbortError');
+            }
             await pc.setLocalDescription(offer);
 
-            // 5. Wait for ICE gathering to complete before sending SDP Offer
-            await this.#waitForIceGatheringComplete(pc);
+            // 5. Wait for ICE gathering to complete BEFORE starting the WHEP POST signaling timeout
+            await this.#waitForIceGatheringComplete(pc, currentAbortController.signal);
 
             // Check if cancelled before fetch
-            if (currentAbortController.signal.aborted) {
+            if (currentAbortController.signal.aborted || attemptId !== this.#sessionAttemptId) {
                 throw new DOMException('Connection aborted by user', 'AbortError');
             }
 
@@ -159,7 +193,17 @@ export class WhepPlayerService {
                 throw new Error('No se pudo generar la descripción SDP local.');
             }
 
-            // 6. Post SDP offer to MediaMTX WHEP endpoint with Authorization Bearer header
+            // 6. Start dedicated WHEP POST timeout (15s) independent of ICE gathering
+            timeoutTimer = setTimeout(() => {
+                isTimeout = true;
+                try {
+                    currentAbortController.abort(new DOMException('Timeout', 'TimeoutError'));
+                } catch {
+                    currentAbortController.abort();
+                }
+            }, WHEP_POST_TIMEOUT_MS);
+
+            // Post SDP offer to MediaMTX WHEP endpoint with Authorization Bearer header
             let response: Response;
             try {
                 response = await fetch(whepUrl, {
@@ -172,7 +216,7 @@ export class WhepPlayerService {
                     signal: currentAbortController.signal,
                 });
             } catch (fetchErr: any) {
-                clearTimeout(timeoutTimer);
+                clearPostTimeout();
                 if (isTimeout || currentAbortController.signal.reason?.name === 'TimeoutError' || fetchErr?.name === 'TimeoutError') {
                     throw new Error('Se agotó el tiempo de espera para conectar con la cámara.');
                 }
@@ -181,7 +225,16 @@ export class WhepPlayerService {
                 }
                 throw new Error('No se pudo contactar al Gateway.');
             }
-            clearTimeout(timeoutTimer);
+            clearPostTimeout();
+
+            if (attemptId !== this.#sessionAttemptId || currentAbortController.signal.aborted) {
+                // If MediaMTX already created a resource for this superseded attempt, release it cleanly
+                const staleLocation = response.headers.get('Location') || response.headers.get('location');
+                if (staleLocation) {
+                    void this.#sendWhepDelete(this.#resolveResourceUrl(whepUrl, staleLocation));
+                }
+                throw new DOMException('Connection aborted by user', 'AbortError');
+            }
 
             if (!response.ok) {
                 if (response.status === 401 || response.status === 403) {
@@ -201,11 +254,20 @@ export class WhepPlayerService {
 
             // 7. Process SDP answer
             const answerSdp = await response.text();
+            if (attemptId !== this.#sessionAttemptId || currentAbortController.signal.aborted) {
+                throw new DOMException('Connection aborted by user', 'AbortError');
+            }
             await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: answerSdp }));
 
             return this.mediaStream() || incomingStream;
         } catch (error: any) {
-            clearTimeout(timeoutTimer);
+            clearPostTimeout();
+
+            // If this attempt has already been superseded by disconnect() or a newer connect(),
+            // NEVER touch shared state or cleanup resources belonging to the new attempt.
+            if (attemptId !== this.#sessionAttemptId) {
+                throw error;
+            }
 
             const isTimeoutError = isTimeout || error?.name === 'TimeoutError' || error?.message?.includes('tiempo de espera');
             const isUserAbort = (error?.name === 'AbortError' || currentAbortController.signal.aborted) && !isTimeoutError;
@@ -225,6 +287,7 @@ export class WhepPlayerService {
             this.cleanupLocalResources();
             throw error;
         } finally {
+            clearPostTimeout();
             if (this.#connectAbortController === currentAbortController) {
                 this.#connectAbortController = null;
             }
@@ -259,43 +322,62 @@ export class WhepPlayerService {
     }
 
     /**
-     * Disconnects the active WebRTC stream, terminates the WHEP session if applicable,
-     * and releases all track and peer connection resources.
-     * Aborts any pending WHEP POST connect operation.
+     * Disconnects the active WebRTC stream, immediately releasing local resources and
+     * advancing sessionAttemptId so a slow WHEP DELETE can never interfere with a
+     * subsequent connect() call.
      */
     async disconnect(): Promise<void> {
-        // 1. Abort in-flight connect POST if active
+        const deleteUrl = this.#releaseActiveSessionLocally();
+        this.state.set('disconnected');
+
+        if (deleteUrl) {
+            await this.#sendWhepDelete(deleteUrl);
+        }
+    }
+
+    /**
+     * Synchronously invalidates the active attempt, aborts any in-flight fetch,
+     * captures the WHEP resource URL, and cleans up all local PeerConnection/track resources.
+     */
+    #releaseActiveSessionLocally(): string | null {
+        this.#sessionAttemptId++;
+
         if (this.#connectAbortController) {
-            try {
-                this.#connectAbortController.abort(new DOMException('User disconnected', 'AbortError'));
-            } catch {
-                this.#connectAbortController.abort();
-            }
+            const ctrl = this.#connectAbortController;
             this.#connectAbortController = null;
-        }
-
-        // 2. Send WHEP DELETE request if a session location was provided with a 4s timeout
-        if (this.#resourceLocation) {
-            const deleteUrl = this.#resourceLocation;
-            this.#resourceLocation = null;
             try {
-                const deleteController = new AbortController();
-                const deleteTimer = setTimeout(() => {
-                    deleteController.abort();
-                }, 4000);
-
-                await fetch(deleteUrl, {
-                    method: 'DELETE',
-                    signal: deleteController.signal,
-                });
-                clearTimeout(deleteTimer);
+                ctrl.abort(new DOMException('User disconnected', 'AbortError'));
             } catch {
-                // Ignore network errors or timeouts during session release
+                ctrl.abort();
             }
         }
+
+        const deleteUrl = this.#resourceLocation;
+        this.#resourceLocation = null;
 
         this.cleanupLocalResources();
-        this.state.set('disconnected');
+        return deleteUrl;
+    }
+
+    async #sendWhepDelete(deleteUrl: string): Promise<void> {
+        let deleteTimer: ReturnType<typeof setTimeout> | null = null;
+        try {
+            const deleteController = new AbortController();
+            deleteTimer = setTimeout(() => {
+                deleteController.abort();
+            }, 4000);
+
+            await fetch(deleteUrl, {
+                method: 'DELETE',
+                signal: deleteController.signal,
+            });
+        } catch {
+            // Ignore network errors or timeouts during session release
+        } finally {
+            if (deleteTimer !== null) {
+                clearTimeout(deleteTimer);
+            }
+        }
     }
 
     /**
@@ -336,10 +418,13 @@ export class WhepPlayerService {
         this.#activeWhepUrl = null;
     }
 
-    #startMuteToleranceTimer(): void {
+    #startMuteToleranceTimer(attemptId: number): void {
         this.#clearMuteToleranceTimer();
-        // Wait 2.5s tolerance to avoid spurious reconnections on brief keyframe gaps
+        // Wait 2.5s tolerance to avoid spurious reconnections on brief video keyframe gaps
         this.#muteTimer = setTimeout(() => {
+            if (attemptId !== this.#sessionAttemptId) {
+                return;
+            }
             if (this.state() === 'playing') {
                 this.onStreamInterrupted?.();
             }
@@ -347,49 +432,60 @@ export class WhepPlayerService {
     }
 
     #clearMuteToleranceTimer(): void {
-        if (this.#muteTimer) {
+        if (this.#muteTimer !== null) {
             clearTimeout(this.#muteTimer);
             this.#muteTimer = null;
         }
     }
 
-    #startStatsMonitoring(): void {
+    #startStatsMonitoring(attemptId: number): void {
         this.#stopStatsMonitoring();
-        this.#lastFramesReceived = null;
+        this.#lastVideoMetric = null;
         this.#consecutiveZeroFrames = 0;
 
         this.#statsInterval = setInterval(async () => {
-            if (!this.#peerConnection || this.state() !== 'playing') {
+            if (attemptId !== this.#sessionAttemptId) {
+                this.#stopStatsMonitoring();
                 return;
             }
-            if (typeof this.#peerConnection.getStats !== 'function') {
+            const pc = this.#peerConnection;
+            if (!pc || this.state() !== 'playing') {
+                return;
+            }
+            if (typeof pc.getStats !== 'function') {
                 return;
             }
 
             try {
-                const stats = await this.#peerConnection.getStats();
-                let currentFrames: number | null = null;
+                const stats = await pc.getStats();
+                if (attemptId !== this.#sessionAttemptId) {
+                    return;
+                }
+
+                let currentVideoMetric: number | null = null;
 
                 stats.forEach((report: any) => {
                     if (report.type === 'inbound-rtp' && (report.kind === 'video' || report.mediaType === 'video')) {
                         if (typeof report.framesReceived === 'number') {
-                            currentFrames = report.framesReceived;
+                            currentVideoMetric = report.framesReceived;
                         } else if (typeof report.framesDecoded === 'number') {
-                            currentFrames = report.framesDecoded;
+                            currentVideoMetric = report.framesDecoded;
+                        } else if (typeof report.bytesReceived === 'number') {
+                            currentVideoMetric = report.bytesReceived;
                         }
                     }
                 });
 
-                if (currentFrames !== null) {
-                    if (this.#lastFramesReceived !== null && currentFrames === this.#lastFramesReceived) {
+                if (currentVideoMetric !== null) {
+                    if (this.#lastVideoMetric !== null && currentVideoMetric === this.#lastVideoMetric) {
                         this.#consecutiveZeroFrames++;
-                        // If no new video frames arrive over 2 checks (approx 5s) despite being in connected state
+                        // If no new video frames/bytes arrive over 2 checks (approx 5s) despite being connected
                         if (this.#consecutiveZeroFrames >= 2) {
                             this.#stopStatsMonitoring();
                             this.onStreamInterrupted?.();
                         }
                     } else {
-                        this.#lastFramesReceived = currentFrames;
+                        this.#lastVideoMetric = currentVideoMetric;
                         this.#consecutiveZeroFrames = 0;
                     }
                 }
@@ -400,40 +496,46 @@ export class WhepPlayerService {
     }
 
     #stopStatsMonitoring(): void {
-        if (this.#statsInterval) {
+        if (this.#statsInterval !== null) {
             clearInterval(this.#statsInterval);
             this.#statsInterval = null;
         }
-        this.#lastFramesReceived = null;
+        this.#lastVideoMetric = null;
         this.#consecutiveZeroFrames = 0;
     }
 
     /**
-     * Awaits until ICE candidate gathering reaches 'complete' state (or timeout fallback).
+     * Awaits until ICE candidate gathering reaches 'complete' state (or 1.5s fallback / abort).
      */
-    #waitForIceGatheringComplete(pc: RTCPeerConnection): Promise<void> {
-        if (pc.iceGatheringState === 'complete') {
+    #waitForIceGatheringComplete(pc: RTCPeerConnection, signal?: AbortSignal): Promise<void> {
+        if (pc.iceGatheringState === 'complete' || signal?.aborted) {
             return Promise.resolve();
         }
 
         return new Promise<void>((resolve) => {
-            let timeoutId: any = null;
+            let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+            const finish = () => {
+                pc.removeEventListener('icegatheringstatechange', checkState);
+                signal?.removeEventListener('abort', finish);
+                if (timeoutId !== null) {
+                    clearTimeout(timeoutId);
+                    timeoutId = null;
+                }
+                resolve();
+            };
 
             const checkState = () => {
                 if (pc.iceGatheringState === 'complete') {
-                    pc.removeEventListener('icegatheringstatechange', checkState);
-                    if (timeoutId) clearTimeout(timeoutId);
-                    resolve();
+                    finish();
                 }
             };
 
             pc.addEventListener('icegatheringstatechange', checkState);
+            signal?.addEventListener('abort', finish, { once: true });
 
             // Timeout safety fallback (1.5s) to avoid blocking indefinitely
-            timeoutId = setTimeout(() => {
-                pc.removeEventListener('icegatheringstatechange', checkState);
-                resolve();
-            }, 1500);
+            timeoutId = setTimeout(finish, ICE_GATHERING_TIMEOUT_MS);
         });
     }
 
