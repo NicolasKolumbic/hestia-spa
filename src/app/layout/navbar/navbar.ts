@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MenuItem } from 'primeng/api';
 import { MenuModule } from 'primeng/menu';
@@ -10,7 +11,7 @@ import { RippleModule } from 'primeng/ripple';
 import { TranslateService } from '@ngx-translate/core';
 import { HestiaBrand } from '@shared/components/hestia-brand/hestia-brand';
 import { AccessManagmentService } from '@features/private/access-managment/services/access-managment.service';
-import { switchMap } from 'rxjs';
+import { catchError, of, switchMap } from 'rxjs';
 
 type Menues = (MenuItem & { routerLinkActiveOptions?: { exact: boolean } })[];
 
@@ -22,22 +23,36 @@ type Menues = (MenuItem & { routerLinkActiveOptions?: { exact: boolean } })[];
 })
 export class Navbar implements OnInit {
   items = signal<Menues>([]);
+  #destroyRef = inject(DestroyRef);
 
   constructor(
     private translate: TranslateService,
     private accessManagmentService: AccessManagmentService,
   ) {
-    this.accessManagmentService.hasHigherAccess().subscribe(({ hasAccess }) => {
-      this.buildMenu(hasAccess);
-    });
+    this.accessManagmentService
+      .hasHigherAccess()
+      .pipe(
+        catchError(() => of({ hasAccess: false })),
+        takeUntilDestroyed(this.#destroyRef),
+      )
+      .subscribe(({ hasAccess }) => {
+        this.buildMenu(hasAccess);
+      });
   }
 
   ngOnInit() {
-    this.translate.onLangChange.pipe(switchMap(() => {
-      return this.accessManagmentService.hasHigherAccess();
-    })).subscribe(({ hasAccess }) => {
-      this.buildMenu(hasAccess);
-    });
+    this.translate.onLangChange
+      .pipe(
+        switchMap(() =>
+          this.accessManagmentService
+            .hasHigherAccess()
+            .pipe(catchError(() => of({ hasAccess: false }))),
+        ),
+        takeUntilDestroyed(this.#destroyRef),
+      )
+      .subscribe(({ hasAccess }) => {
+        this.buildMenu(hasAccess);
+      });
   }
 
   buildMenu(hasAccess: boolean = false) {
@@ -123,7 +138,8 @@ export class Navbar implements OnInit {
         ]
       },
       {
-        separator: true
+        separator: true,
+        hasAccess: hasAccess
       },
       {
         label: this.translate.instant('SECTIONS.ADMIN'),
@@ -148,7 +164,7 @@ export class Navbar implements OnInit {
       },
     ];
 
-    this.items.set(menus.filter(m => (!!m.hasAccess || !m.hasAccess)));
+    this.items.set(menus.filter(m => m.hasAccess !== false));
 
   }
 }
