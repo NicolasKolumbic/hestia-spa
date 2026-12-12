@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { AvatarModule } from 'primeng/avatar';
 import { ButtonModule } from 'primeng/button';
@@ -25,7 +26,7 @@ import { DrawerManagerService } from '@shared/components/drawer/services/drawer-
 import { SectionWrapper } from "@shared/components/section-wrapper/section-wrapper";
 import { Filters } from "@shared/components/filters/filters";
 import { Filter } from '@shared/components/filters/interfaces/filter.interface';
-import { of } from 'rxjs';
+import { catchError, of, Subject, switchMap } from 'rxjs';
 import { DropdownOption } from '@shared/abstractions/dropdown/dropdown-option';
 import { AccessManagmentService } from './services/access-managment.service';
 import { GridResponse } from '@core/domain/interfaces/grid-response.interface';
@@ -70,7 +71,7 @@ interface AccessManagmentFilters {
   templateUrl: './access-managment.html',
   styleUrl: './access-managment.css',
 })
-export class AccessManagment {
+export class AccessManagment implements OnInit {
   users = signal<UserManagment[]>([]);
   permissions = signal<TopologyNodeDto[]>([]);
 
@@ -94,20 +95,39 @@ export class AccessManagment {
     scopeType: 'CLIENT',
   };
 
-  filterChanged = computed(() => {
-    const { searchTerm, selectedRoles, selectedScopeTypes, selectedStatuses } = this.filter();
-    this.#accessManagmentService.listUsers({
-      search: searchTerm,
-      roleCode: selectedRoles,
-      scopeType: selectedScopeTypes,
-      status: selectedStatuses,
-    }).subscribe((response: GridResponse<UserManagment>) => {
-      this.onRefresh(response);
-    });
-  })
-
   #drawerManager = inject(DrawerManagerService);
   #accessManagmentService = inject(AccessManagmentService);
+  #loadTrigger$ = new Subject<void>();
+
+  constructor() {
+    this.#loadTrigger$
+      .pipe(
+        switchMap(() => {
+          const { searchTerm, selectedRoles, selectedScopeTypes, selectedStatuses } = this.filter();
+          return this.#accessManagmentService
+            .listUsers({
+              search: searchTerm.trim() || undefined,
+              roleCode: selectedRoles,
+              scopeType: selectedScopeTypes,
+              status: selectedStatuses,
+            })
+            .pipe(
+              catchError(() =>
+                of({
+                  currenPage: 1,
+                  hasNext: false,
+                  items: [],
+                  total: 0,
+                } as GridResponse<UserManagment>)
+              )
+            );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((response: GridResponse<UserManagment>) => {
+        this.onRefresh(response);
+      });
+  }
 
   statusOptions = [
     { label: 'Activo', value: 'active' },
@@ -155,9 +175,7 @@ export class AccessManagment {
 
 
   ngOnInit(): void {
-    this.#accessManagmentService.listUsers({}).subscribe((response: GridResponse<UserManagment>) => {
-      this.onRefresh(response);
-    });
+    this.#loadTrigger$.next();
   }
 
   clearFilters(): void {
@@ -167,6 +185,15 @@ export class AccessManagment {
       selectedRoles: [],
       selectedScopeTypes: [],
     });
+    this.#loadTrigger$.next();
+  }
+
+  searchHandler(searchTerm: string): void {
+    this.filter.update((current) => ({
+      ...current,
+      searchTerm: searchTerm ?? '',
+    }));
+    this.#loadTrigger$.next();
   }
 
   openInviteDialog(): void {
@@ -176,6 +203,9 @@ export class AccessManagment {
     });
 
     newUser.confirmed().subscribe((user: InviteUserPayload) => {
+      if (!user) {
+        return;
+      }
       this.#accessManagmentService.inviteUser(user).subscribe((response: GridResponse<UserManagment>) => {
         this.onRefresh(response);
       });
@@ -193,5 +223,6 @@ export class AccessManagment {
       selectedRoles: role ?? [],
       selectedScopeTypes: scopeType ?? [],
     }));
+    this.#loadTrigger$.next();
   }
 }

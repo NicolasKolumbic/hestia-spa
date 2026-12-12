@@ -41,59 +41,95 @@ export class AccessManagmentScope {
 
   #delete(node: PermissionScope): void {
     node.checked = false;
-    const accumulated = this.updatedMembership()?.toDelete ?? [];
 
-    if (node.assignmentId) {
-      this.updatedMembership.update((request) => ({
+    this.updatedMembership.update((request) => {
+      const toAdd = (request.toAdd ?? []).filter(
+        (item) => !(item.scopeId === node.targetId && item.scopeType === node.type)
+      );
+
+      if (!node.assignmentId) {
+        return {
+          ...request,
+          toAdd,
+        };
+      }
+
+      const toUpdate = (request.toUpdate ?? []).filter(
+        (item) => item.assignmentId !== node.assignmentId
+      );
+      const existingDeletes = request.toDelete ?? [];
+      const toDelete = existingDeletes.includes(node.assignmentId)
+        ? existingDeletes
+        : [...existingDeletes, node.assignmentId];
+
+      return {
         ...request,
-        toDelete: [...accumulated, node.assignmentId!]
-      }));
-    }
-
-    this.selectedNodes.update((nodes) => {
-      return nodes.filter((n) => n.key !== node.key);
+        toAdd,
+        toUpdate,
+        toDelete,
+      };
     });
+
+    this.selectedNodes.update((nodes) => nodes.filter((n) => n.key !== node.key));
   }
 
   #update(node: PermissionScope, roleId: string): void {
     node.checked = true;
-    const accumulated = this.updatedMembership()?.toUpdate ?? [];
+    const assignmentId = node.assignmentId!;
 
-    this.updatedMembership.update((request) => ({
-      ...request,
-      toUpdate: [...accumulated, { assignmentId: node.assignmentId!, roleId: roleId }]
-    }));
-    this.selectedNodes.update((nodes) => {
-      const exists = nodes.some((n) => n.key === node.key);
-      if (exists) {
-        return nodes.map((n) => {
-          if (n.key === node.key) {
-            return node;
-          }
-          return n;
-        });
-      }
-      return [...nodes, node];
+    this.updatedMembership.update((request) => {
+      const toDelete = (request.toDelete ?? []).filter((id) => id !== assignmentId);
+      const existingUpdates = request.toUpdate ?? [];
+      const hasEntry = existingUpdates.some((item) => item.assignmentId === assignmentId);
+      const toUpdate = hasEntry
+        ? existingUpdates.map((item) =>
+            item.assignmentId === assignmentId ? { assignmentId, roleId } : item
+          )
+        : [...existingUpdates, { assignmentId, roleId }];
+
+      return {
+        ...request,
+        toDelete,
+        toUpdate,
+      };
     });
+
+    this.#upsertSelectedNode(node);
   }
 
   #add(node: PermissionScope): void {
     node.checked = true;
-    const accumulated = this.updatedMembership()?.toAdd ?? [];
+    const entry = {
+      roleId: node.roleId!,
+      scopeId: node.targetId!,
+      scopeType: node.type!,
+    };
 
-    this.updatedMembership.update((request) => ({
-      ...request,
-      toAdd: [...accumulated, { roleId: node.roleId!, scopeId: node.targetId!, scopeType: node.type! }]
-    }));
+    this.updatedMembership.update((request) => {
+      const existingAdds = request.toAdd ?? [];
+      const hasEntry = existingAdds.some(
+        (item) => item.scopeId === entry.scopeId && item.scopeType === entry.scopeType
+      );
+      const toAdd = hasEntry
+        ? existingAdds.map((item) =>
+            item.scopeId === entry.scopeId && item.scopeType === entry.scopeType ? entry : item
+          )
+        : [...existingAdds, entry];
+
+      return {
+        ...request,
+        toAdd,
+      };
+    });
+
+    this.#upsertSelectedNode(node);
+  }
+
+  #upsertSelectedNode(node: PermissionScope): void {
     this.selectedNodes.update((nodes) => {
       const exists = nodes.some((n) => n.key === node.key);
       if (exists) {
-        return nodes.map((n) => {
-          if (n.key === node.key) {
-            return node;
-          }
-          return n;
-        });
+        return nodes.map((n) => (n.key === node.key ? node : n));
       }
       return [...nodes, node];
     });

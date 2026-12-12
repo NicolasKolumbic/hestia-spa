@@ -12,7 +12,7 @@ import { UserManagment } from '../../models/user-managment';
 import { AccessManagmentService } from '../../services/access-managment.service';
 import { InviteUserPayload } from '../../interfaces/invite-user-payload.interface';
 import { PermissionDto } from '../../interfaces/permission-dto';
-import { map, Observable, switchMap } from 'rxjs';
+import { map, Observable, of, switchMap } from 'rxjs';
 import { UpdatePermissionRequestDto } from '../../interfaces/update-permission-request.dto';
 
 @Component({
@@ -64,58 +64,79 @@ export class UserDetailForm implements DrawerBody, OnInit {
   }
 
   #patchUserFormAndNodes(nodes: PermissionScope[]): Observable<PermissionDto[]> {
+    const currentUser = this.accessUser();
     this.invitationForm.patchValue({
-      firstName: this.accessUser()?.firstName ?? '',
-      lastName: this.accessUser()?.lastName ?? '',
-      email: this.accessUser()?.email ?? '',
+      firstName: currentUser?.firstName ?? '',
+      lastName: currentUser?.lastName ?? '',
+      email: currentUser?.email ?? '',
       totalClient: false
     });
 
     this.topologyNodes.set(nodes);
 
-    return this.#accessManagmentService.getAssigmentsByUser(this.accessUser()!.userId);
+    if (!currentUser?.userId) {
+      return of([]);
+    }
+
+    return this.#accessManagmentService.getAssigmentsByUser(currentUser.userId);
   }
 
   #patchSelectedPermission(permissions: PermissionDto[]) {
-    const selectedPermissions = this.topologyNodes().filter(({ targetId, type }: PermissionScope) => {
-      return permissions.some(({ scopeId, scopeType }: PermissionDto) => scopeId === targetId && scopeType === type);
-    }).map((node: PermissionScope) => {
-      const permission = permissions.find(({ scopeId, scopeType }: PermissionDto) => scopeId === node.targetId && scopeType === node.type)!;
-      node.roleId = permission.roleId;
-      node.assignmentId = permission.assignmentId;
-      node.checked = true;
-      return node;
-    });
+    const selectedPermissions: PermissionScope[] = [];
 
+    const walk = (nodes: PermissionScope[]): void => {
+      for (const node of nodes) {
+        const permission = permissions.find(
+          ({ scopeId, scopeType }: PermissionDto) => scopeId === node.targetId && scopeType === node.type
+        );
+        if (permission) {
+          node.roleId = permission.roleId;
+          node.assignmentId = permission.assignmentId;
+          node.checked = true;
+          selectedPermissions.push(node);
+        } else {
+          node.checked = false;
+        }
+        if (node.children?.length) {
+          walk(node.children);
+        }
+      }
+    };
+
+    walk(this.topologyNodes());
     this.selectedPermission.set(selectedPermissions);
 
     return selectedPermissions;
   }
 
   #addPermissions(): InviteUserPayload {
-    const { firstName, lastName, email, totalClient } = this.invitationForm.value;
+    const { firstName, lastName, email } = this.invitationForm.getRawValue();
+    const validPermissions = (this.selectedPermission() ?? [])
+      .filter((permission: PermissionScope) => !!permission.roleId && !!permission.targetId && !!permission.type)
+      .map((permission: PermissionScope) => permission.toRequestDto());
 
     return {
-      firstName,
-      lastName,
-      email,
-      permissions: this.selectedPermission()?.map((permission: PermissionScope) => permission.toRequestDto()) || [],
+      firstName: firstName ?? '',
+      lastName: lastName ?? '',
+      email: email ?? '',
+      permissions: validPermissions,
     } as InviteUserPayload;
   }
 
   #updatePermission(): UpdatePermissionRequestDto {
     const request: UpdatePermissionRequestDto = {};
-    const { firstName, lastName } = this.invitationForm.value;
+    const { firstName, lastName } = this.invitationForm.getRawValue();
+    const pendingDiff = this.updatePermission();
 
-    if (this.updatePermission()) {
-      if (this.updatePermission()!.toDelete) {
-        request.toDelete = this.updatePermission()!.toDelete;
+    if (pendingDiff) {
+      if (pendingDiff.toDelete?.length) {
+        request.toDelete = pendingDiff.toDelete;
       }
-      if (this.updatePermission()!.toUpdate) {
-        request.toUpdate = this.updatePermission()!.toUpdate;
+      if (pendingDiff.toUpdate?.length) {
+        request.toUpdate = pendingDiff.toUpdate;
       }
-      if (this.updatePermission()!.toAdd) {
-        request.toAdd = this.updatePermission()!.toAdd;
+      if (pendingDiff.toAdd?.length) {
+        request.toAdd = pendingDiff.toAdd;
       }
     }
 
