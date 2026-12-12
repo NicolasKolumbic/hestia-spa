@@ -33,11 +33,11 @@ export class ClientsService {
   }
 
   inactivateClient(id: string): Observable<void> {
-    return this.#http.put<void>(`${this.#environment.apiUrl}/clients/${id}/inactive`, { withCredentials: true });
+    return this.#http.put<void>(`${this.#environment.apiUrl}/clients/${id}/inactive`, {}, { withCredentials: true });
   }
 
   activateClient(id: string): Observable<void> {
-    return this.#http.put<void>(`${this.#environment.apiUrl}/clients/${id}/active`, { withCredentials: true });
+    return this.#http.put<void>(`${this.#environment.apiUrl}/clients/${id}/active`, {}, { withCredentials: true });
   }
 
   createClient(client: ClientCreationRequestDto): Observable<ClientDto> {

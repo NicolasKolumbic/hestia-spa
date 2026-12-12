@@ -67,7 +67,26 @@ export class ClientLocationForm implements OnInit {
 
     saveSite(): void {
         if (this.siteForm.valid) {
-            const siteDto = this.siteForm.value;
+            const rawValue = this.siteForm.getRawValue();
+            const latitude = this.#parseCoordinate(rawValue.latitude, -90, 90);
+            const longitude = this.#parseCoordinate(rawValue.longitude, -180, 180);
+
+            if (latitude === null) {
+                this.siteForm.get('latitude')?.setErrors({ invalidCoordinate: true });
+            }
+            if (longitude === null) {
+                this.siteForm.get('longitude')?.setErrors({ invalidCoordinate: true });
+            }
+            if (latitude === null || longitude === null) {
+                return;
+            }
+
+            const siteDto = {
+                ...rawValue,
+                latitude,
+                longitude,
+            };
+
             if (this.id()) {
                 this.#spaceService.update({
                     id: this.id()!,
@@ -75,8 +94,8 @@ export class ClientLocationForm implements OnInit {
                     timezone: 'America/Argentina/Cordoba',
                     locale: 'es-AR',
                     ...siteDto
-                }).subscribe(() => {
-                    this.site.set(siteDto);
+                }).subscribe((updatedSite) => {
+                    this.site.set(updatedSite ?? siteDto);
                     this.cancel();
                 });
             } else {
@@ -91,6 +110,17 @@ export class ClientLocationForm implements OnInit {
                 });
             }
         }
+    }
+
+    #parseCoordinate(value: unknown, min: number, max: number): number | null {
+        if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
+            return null;
+        }
+        const parsed = typeof value === 'number' ? value : Number(String(value).trim());
+        if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+            return null;
+        }
+        return parsed;
     }
 
     onLocationChange({ lat, lng }: { lat: number; lng: number }): void {
