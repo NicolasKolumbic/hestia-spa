@@ -13,7 +13,13 @@
         </p>
     </div>
 
-    <form class="space-y-6">
+    @if (submitted()) {
+    <p-message severity="info"
+        text="Si el correo ingresado corresponde a una cuenta registrada, recibirás instrucciones para restablecer tu contraseña."
+        styleClass="w-full"></p-message>
+    }
+
+    <form [formGroup]="recoveryForm" (ngSubmit)="onSubmit()" class="space-y-6">
         @let email = recoveryForm.controls['email'];
         <div class="space-y-2">
             <label class="block text-sm font-medium text-[var(--surface-700)] dark:text-[var(--surface-300)]">Correo
@@ -38,7 +44,7 @@
             </div>
         </div>
 
-        <p-button label="Enviar enlace de recuperación"
+        <p-button label="Enviar enlace de recuperación" type="submit" [disabled]="recoveryForm.invalid"
             styleClass="w-full !bg-orange-600 !border-orange-600 hover:!bg-orange-500 text-white font-bold py-3 shadow-lg shadow-orange-500/20"></p-button>
     </form>
 

@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { InputTextModule } from 'primeng/inputtext';
@@ -9,7 +10,6 @@ import { PasswordModule } from 'primeng/password';
 import { AuthService } from '../../../core/services/auth.service';
 import { FloatLabelModule } from 'primeng/floatlabel';
 import { MessageModule } from 'primeng/message';
-
 
 @Component({
   selector: 'app-register',
@@ -29,11 +29,14 @@ import { MessageModule } from 'primeng/message';
   styleUrl: './register.css',
 })
 export class Register {
-  private readonly _formBuilder = inject(FormBuilder);
-  private readonly _authService = inject(AuthService);
-  private readonly _router = inject(Router);
+  readonly #formBuilder = inject(FormBuilder);
+  readonly #authService = inject(AuthService);
+  readonly #router = inject(Router);
 
-  protected registerForm: FormGroup = this._formBuilder.group({
+  protected readonly loading = signal(false);
+  protected readonly errorMessage = signal<string | null>(null);
+
+  protected registerForm: FormGroup = this.#formBuilder.group({
     firstName: ['', [Validators.required]],
     lastName: ['', [Validators.required]],
     email: ['', [Validators.required, Validators.email]],
@@ -42,15 +45,25 @@ export class Register {
 
   protected onSubmit(): void {
     if (this.registerForm.valid) {
-      this._authService.register(this.registerForm.value).subscribe({
-        next: () => {
-          // Redirect to login or auto-login
-          this._router.navigate(['/auth/login']);
-        },
-        error: (err) => {
-          console.error('Registration failed', err);
-        }
-      });
+      this.errorMessage.set(null);
+      this.loading.set(true);
+      this.#authService
+        .register(this.registerForm.value)
+        .pipe(finalize(() => this.loading.set(false)))
+        .subscribe({
+          next: () => {
+            void this.#router.navigate(['/auth/login']);
+          },
+          error: (err) => {
+            console.error('Registration failed', err);
+            const serverMessage = err?.error?.message;
+            this.errorMessage.set(
+              typeof serverMessage === 'string' && serverMessage.length > 0
+                ? serverMessage
+                : 'No fue posible completar el registro. Verifica tus datos e intenta nuevamente.',
+            );
+          },
+        });
     } else {
       this.registerForm.markAllAsTouched();
     }
