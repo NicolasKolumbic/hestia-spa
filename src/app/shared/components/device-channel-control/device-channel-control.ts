@@ -1,6 +1,6 @@
 import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgModel } from '@angular/forms';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { SliderModule } from 'primeng/slider';
 import { DeviceChannel } from '@core/domain/models/device-channel';
@@ -21,9 +21,10 @@ import { DeviceChannel } from '@core/domain/models/device-channel';
             @case ('SWITCH') {
                 <div class="flex items-center gap-3">
                     <p-toggleSwitch 
+                        #switchToggleModel="ngModel"
                         [ngModel]="channel.isOn" 
                         [disabled]="channel.isPending"
-                        (ngModelChange)="onToggleChanged($event)" />
+                        (ngModelChange)="onToggleChanged($event, switchToggleModel)" />
                     @if (channel.isPending) {
                         <span class="inline-flex items-center gap-1 text-xs text-orange-500 font-medium animate-pulse" 
                               title="Comando en vuelo hacia el actuador">
@@ -55,9 +56,10 @@ import { DeviceChannel } from '@core/domain/models/device-channel';
                 <div class="flex flex-col gap-2">
                     <div class="flex items-center gap-3">
                         <p-toggleSwitch 
+                            #dimmerToggleModel="ngModel"
                             [ngModel]="channel.isOn" 
                             [disabled]="channel.isPending"
-                            (ngModelChange)="onToggleChanged($event)" />
+                            (ngModelChange)="onToggleChanged($event, dimmerToggleModel)" />
                         @if (channel.isPending) {
                             <span class="inline-flex items-center gap-1 text-xs text-orange-500 font-medium animate-pulse">
                                 <i class="pi pi-spin pi-spinner text-xs"></i>
@@ -95,9 +97,10 @@ import { DeviceChannel } from '@core/domain/models/device-channel';
                 <div class="flex flex-col gap-2">
                     <div class="flex items-center gap-3">
                         <p-toggleSwitch 
+                            #rgbToggleModel="ngModel"
                             [ngModel]="channel.isOn" 
                             [disabled]="channel.isPending"
-                            (ngModelChange)="onToggleChanged($event)" />
+                            (ngModelChange)="onToggleChanged($event, rgbToggleModel)" />
                         @if (channel.isPending) {
                             <span class="inline-flex items-center gap-1 text-xs text-orange-500 font-medium animate-pulse">
                                 <i class="pi pi-spin pi-spinner text-xs"></i>
@@ -278,13 +281,19 @@ export class DeviceChannelControl implements OnChanges {
         }
     }
 
-    onToggleChanged(newVal: boolean): void {
-            if (this.channel?.isPending) {
-                return; // Guard against repeated clicks during in-flight command
-            }
-            this.activeError.set(null);
-            this.toggleChanged.emit(newVal);
+    onToggleChanged(newVal: boolean, toggleModel?: NgModel): void {
+        if (this.channel?.isPending) {
+            toggleModel?.control?.setValue(this.channel.isOn, { emitEvent: false });
+            return; // Guard against repeated clicks during in-flight command
         }
+        // Keep PrimeNG visual toggle locked to confirmed physical state until Cloud confirms
+        // so rejected commands (403/409/500) never leave the switch visually desynchronized.
+        if (toggleModel?.control && newVal !== this.channel.isOn) {
+            toggleModel.control.setValue(this.channel.isOn, { emitEvent: false });
+        }
+        this.activeError.set(null);
+        this.toggleChanged.emit(newVal);
+    }
 
         onBrightnessChanged(newVal: number): void {
             if (this.channel?.isPending) {

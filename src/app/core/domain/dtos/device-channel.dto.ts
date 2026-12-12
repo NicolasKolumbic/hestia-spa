@@ -7,7 +7,7 @@ export interface DeviceChannelPendingState {
     };
     requestedAt: string;
     requestedById?: string;
-    status: 'IN_FLIGHT';
+    status: 'IN_FLIGHT' | 'TIMED_OUT';
 }
 
 export interface DeviceChannelFailedState {

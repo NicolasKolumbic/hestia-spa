@@ -38,21 +38,30 @@ export class DeviceChannel {
      * Note: Diagnostic history is preserved in payload.lastUncertainCommand.
      */
     get isUncertain(): boolean {
+        if (this.payload?.pendingState?.status === 'TIMED_OUT') {
+            return true;
+        }
+
         const uncertain = this.payload?.lastUncertainCommand;
         if (!uncertain) return false;
 
         const confirmedAtStr = this.payload?.lastConfirmedAt;
-        const reconciledAtStr = uncertain.reconciledAt;
+        const uncertainAtStr = uncertain.reconciledAt ?? uncertain.timedOutAt;
 
-        if (confirmedAtStr && reconciledAtStr) {
+        if (confirmedAtStr && uncertainAtStr) {
             const confirmedTime = new Date(confirmedAtStr).getTime();
-            const reconciledTime = new Date(reconciledAtStr).getTime();
-            if (!isNaN(confirmedTime) && !isNaN(reconciledTime) && confirmedTime >= reconciledTime) {
-                return false;
+            const uncertainTime = new Date(uncertainAtStr).getTime();
+            if (!isNaN(confirmedTime) && !isNaN(uncertainTime)) {
+                // Timestamp comparison is authoritative:
+                // confirmedTime >= uncertainTime => superseded by newer confirmation (false)
+                // confirmedTime < uncertainTime  => channel entered uncertainty AFTER last confirmation (true)
+                return confirmedTime < uncertainTime;
             }
         }
 
+        // Only fall back to commandId comparison when no uncertain timestamp is available
         if (
+            !uncertainAtStr &&
             this.payload?.lastProcessedCommandId &&
             this.payload.lastProcessedCommandId !== uncertain.commandId &&
             this.payload.lastConfirmedAt

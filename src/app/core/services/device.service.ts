@@ -182,7 +182,25 @@ export class DeviceService implements OnDestroy {
             }),
             catchError((err: HttpErrorResponse) => {
                 console.error(`Failed to update channel ${channelId}:`, err);
-                this.cancelWatchdog(channelId);
+                if (err?.status === 409) {
+                    // HTTP 409 means another command is already IN_FLIGHT on Cloud:
+                    // NEVER cancel an active watchdog; if no local watchdog exists yet, reconcile state.
+                    if (!this.activeWatchdogs.has(channelId)) {
+                        this.getChannelById(channelId).subscribe({
+                            next: (authoritativeChannel) => {
+                                this.updateLocalDeviceChannel(authoritativeChannel);
+                            },
+                            error: () => {
+                                // Best-effort reconciliation
+                            },
+                        });
+                    }
+                } else {
+                    const currentChannel = this.findChannelById(channelId);
+                    if (!currentChannel?.isPending) {
+                        this.cancelWatchdog(channelId);
+                    }
+                }
                 return throwError(() => err);
             })
         );
