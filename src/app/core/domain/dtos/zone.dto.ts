@@ -1,6 +1,8 @@
 export interface ZoneDto {
-    zoneId: string;
+    id?: string;
+    zoneId?: string;
     siteId: string;
     name: string;
     icon?: string;
+    sortOrder?: number;
 }

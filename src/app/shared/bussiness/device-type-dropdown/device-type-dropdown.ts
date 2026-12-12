@@ -25,10 +25,10 @@ export class DeviceTypeDropdown implements OnInit {
     this.#deviceTypeService.findAll()
       .pipe(
         catchError(() => {
-          this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo cargar la lista de espacios.' });
+          this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo cargar la lista de tipos de dispositivo.' });
           return of([]);
         }),
-        map(deviceTypes => deviceTypes.map(deviceType => ({ value: deviceType.deviceTypeId, label: deviceType.name })))
+        map(deviceTypes => deviceTypes.map(deviceType => ({ value: deviceType.id ?? deviceType.deviceTypeId, label: deviceType.name })))
       )
       .subscribe(deviceTypesOptions => {
         this.options.set(deviceTypesOptions);

@@ -1,4 +1,5 @@
 export class Zone {
+    id?: string;
     zoneId!: string;
     siteId!: string;
     name!: string;
@@ -6,4 +7,5 @@ export class Zone {
     temp!: number;
     lightsOn!: number;
     icon?: string;
+    sortOrder?: number;
 }
