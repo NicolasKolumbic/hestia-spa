@@ -1,14 +1,19 @@
 <hta-section-wrapper title="Mis Espacios" description="Gestiona y monitorea tus habitaciones.">
     <ng-container header-tools>
         <div class="flex gap-3 items-center">
-            <hta-search-field placeholder="Buscar sitios por nombre" (search)="searchHandler($event)"
+            <hta-search-field placeholder="Buscar espacios por nombre" (search)="searchHandler($event)"
                 class="w-[15rem]" />
             <hta-button label="Nuevo Espacio" icon="pi pi-plus" (click)="newSpace()" />
         </div>
     </ng-container>
-    <hta-cards-grid [items]="spaces()" emptyMessage="No se encontraron espacios">
+    <hta-cards-grid [items]="filteredSpaces()" emptyMessage="No se encontraron espacios">
         <ng-template #content let-space>
             <hta-space-card [space]="space" (delete)="deleteHandler($event)" (edit)="editHandler($event)" />
         </ng-template>
     </hta-cards-grid>
 </hta-section-wrapper>
+
+<p-confirmDialog header="Confirmar Eliminación" icon="pi pi-exclamation-triangle" acceptLabel="Eliminar"
+    acceptButtonStyleClass="!bg-red-600 !border-red-600 !text-white px-2" rejectLabel="Cancelar"
+    rejectButtonStyleClass="p-button-text" styleClass="max-w-sm py-3 px-4">
+</p-confirmDialog>

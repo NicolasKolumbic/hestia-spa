@@ -1,15 +1,13 @@
 import { Component, inject, computed, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ConfirmationService, MenuItem, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from 'primeng/api';
 
 // Imports de PrimeNG
-import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { SelectModule } from 'primeng/select';
-import { catchError, of } from 'rxjs';
 import { SpaceCard } from "../space-card/space-card";
 import { ZoneService } from 'src/app/core/services/zone.service';
 import { Zone } from "../../../../core";
@@ -22,10 +20,10 @@ import { DrawerManagerService } from '@shared/components/drawer/services/drawer-
 
 @Component({
   selector: 'hta-spaces-list',
-  imports: [CommonModule, FormsModule, DialogModule, InputTextModule,
+  imports: [CommonModule, FormsModule, InputTextModule,
     ButtonModule, ConfirmDialogModule, SelectModule, SpaceCard, SearchField, SectionWrapper, CardsGrid, Button],
   templateUrl: './spaces-list.html',
-  providers: [MessageService, ConfirmationService],
+  providers: [ConfirmationService],
   styleUrl: './spaces-list.css',
 })
 export class SpacesList implements OnInit {
@@ -33,38 +31,21 @@ export class SpacesList implements OnInit {
   #messageService = inject(MessageService);
   #drawerManagerService = inject(DrawerManagerService);
 
-
   spaces = signal<Zone[]>([]);
-  showDialog = signal(false);
-  isEditMode = signal(false);
-  selectedSpace = signal<Zone | null>(null);
+  searchTerm = signal<string>('');
 
-  title = computed<string>(() => {
-    return this.isEditMode() ? 'Editar Habitación' : 'Agregar Habitación';
-  })
+  filteredSpaces = computed<Zone[]>(() => {
+    const term = this.searchTerm().trim().toLowerCase();
+    if (!term) {
+      return this.spaces();
+    }
+    return this.spaces().filter((space) =>
+      (space.name ?? '').toLowerCase().includes(term)
+    );
+  });
 
   ngOnInit(): void {
-    this.#zoneService.getAllZones()
-      .pipe(
-        catchError(() => {
-          this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo cargar la lista de espacios.' });
-          return of([]);
-        })
-      )
-      .subscribe(zones => {
-        this.spaces.set(zones);
-      });
-  }
-
-  cancelHandler(): void {
-    this.showDialog.set(false);
-    this.isEditMode.set(false);
-    this.selectedSpace.set(null);
-  }
-
-  confirmHandler(space: Zone): void {
-    this.showDialog.set(true);
-    this.saveSpace(space);
+    this.#loadZones();
   }
 
   newSpace(): void {
@@ -74,58 +55,109 @@ export class SpacesList implements OnInit {
     });
 
     drawerRef.confirmed().subscribe((space: Zone) => {
-
+      if (space) {
+        this.saveSpace(space, false);
+      }
     });
   }
 
   editHandler(zone: Zone): void {
-    this.selectedSpace.set(zone);
-    this.isEditMode.set(true);
-    this.showDialog.set(true);
+    const drawerRef = this.#drawerManagerService.open<Zone>({
+      component: SpaceDetail,
+      title: 'Editar Habitación',
+      inputs: {
+        space: zone,
+      },
+    });
+
+    drawerRef.confirmed().subscribe((updated: Zone) => {
+      if (!updated) {
+        return;
+      }
+
+      const resolvedId = zone.id ?? zone.zoneId ?? updated.id ?? updated.zoneId;
+      this.saveSpace(
+        {
+          ...zone,
+          ...updated,
+          id: resolvedId,
+          zoneId: resolvedId,
+          siteId: updated.siteId ?? zone.siteId,
+        },
+        true
+      );
+    });
   }
 
-  deleteHandler(space: Zone) {
-    this.#zoneService.deleteZone(space.zoneId)
-      .pipe(
-        catchError(() => {
-          this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo eliminar el espacio.' });
-          return of(null);
-        })
-      )
-      .subscribe(() => {
-        this.#messageService.add({ severity: 'info', summary: 'Eliminado', detail: 'El espacio ha sido removido' });
-        this.ngOnInit();
+  deleteHandler(space: Zone): void {
+    const zoneId = space.id ?? space.zoneId;
+    if (!zoneId) {
+      this.#messageService.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'No se encontró el identificador del espacio a eliminar.',
       });
+      return;
+    }
+
+    this.#zoneService.deleteZone(zoneId).subscribe({
+      next: () => {
+        this.#messageService.add({ severity: 'info', summary: 'Eliminado', detail: 'El espacio ha sido removido' });
+        this.#loadZones();
+      },
+      error: () => {
+        this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo eliminar el espacio.' });
+      },
+    });
   }
 
-  saveSpace(zone: Zone): void {
-    if (this.isEditMode()) {
-      this.#zoneService.updateZone(zone).pipe(
-        catchError(() => {
+  saveSpace(zone: Zone, isEdit = false): void {
+    if (!zone?.name?.trim() || !zone?.siteId) {
+      this.#messageService.add({
+        severity: 'warn',
+        summary: 'Campos incompletos',
+        detail: 'Completá el nombre y seleccioná un sitio antes de guardar el espacio.',
+      });
+      return;
+    }
+
+    if (isEdit) {
+      this.#zoneService.updateZone(zone).subscribe({
+        next: () => {
+          this.#messageService.add({ severity: 'info', summary: 'Actualizado', detail: 'El espacio ha sido actualizado' });
+          this.#loadZones();
+        },
+        error: () => {
           this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo actualizar el espacio.' });
-          return of(null);
-        })
-      ).subscribe(() => {
-        this.#messageService.add({ severity: 'info', summary: 'Actualizado', detail: 'El espacio ha sido actualizado' });
-        this.showDialog.set(false);
-        this.ngOnInit();
+        },
       });
     } else {
-      this.#zoneService.createZone(zone).pipe(
-        catchError(() => {
+      this.#zoneService.createZone(zone).subscribe({
+        next: () => {
+          this.#messageService.add({ severity: 'info', summary: 'Creado', detail: 'El espacio ha sido creado' });
+          this.#loadZones();
+        },
+        error: () => {
           this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo crear el espacio.' });
-          return of(null);
-        })
-      ).subscribe(() => {
-        this.#messageService.add({ severity: 'info', summary: 'Creado', detail: 'El espacio ha sido creado' });
-        this.showDialog.set(false);
-        this.ngOnInit();
+        },
       });
     }
   }
 
   searchHandler(search: string): void {
+    this.searchTerm.set(search ?? '');
+  }
 
+  #loadZones(): void {
+    this.#zoneService.getAllZones().subscribe({
+      next: (zones) => {
+        this.spaces.set(zones);
+      },
+      error: () => {
+        this.#messageService.add({ severity: 'error', summary: 'Error', detail: 'No se pudo cargar la lista de espacios.' });
+        this.spaces.set([]);
+      },
+    });
   }
 
 }

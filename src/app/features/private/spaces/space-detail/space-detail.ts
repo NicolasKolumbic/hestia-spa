@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, input, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { DialogContent } from '@shared/abstractions/dialog/dialog-content';
 import { FloatLabelInput } from '@shared/components/float-label-input/float-label-input';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
@@ -37,14 +36,22 @@ export class SpaceDetail implements DrawerBody, OnInit {
     });
 
     this.#spaceService.selectedSite$.pipe(takeUntilDestroyed()).subscribe(site => {
-      this.spaceForm.get('siteId')?.setValue(site?.siteId);
+      if (site?.siteId && !this.space()) {
+        this.spaceForm.get('siteId')?.setValue(site.siteId);
+      }
     });
   }
 
   ngOnInit(): void {
-    if (this.space()) {
-      this.spaceForm.patchValue(this.space()!);
+    const currentSpace = this.space();
+    if (currentSpace) {
+      this.spaceForm.patchValue({
+        ...currentSpace,
+        zoneId: currentSpace.zoneId ?? currentSpace.id ?? null,
+      });
     }
+
+    this.drawerRef().getData(() => this.spaceForm.getRawValue());
   }
 
   getForm(): FormGroup {
@@ -55,7 +62,7 @@ export class SpaceDetail implements DrawerBody, OnInit {
   }
 
   getData<T>(): T {
-    return this.spaceForm.value as T;
+    return this.spaceForm.getRawValue() as T;
   }
 
 }

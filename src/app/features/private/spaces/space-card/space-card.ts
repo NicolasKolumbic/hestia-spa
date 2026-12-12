@@ -1,20 +1,16 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, input, output, signal } from '@angular/core';
-import { MenuItem } from 'primeng/api';
-import { ZoneDto } from 'src/app/core/domain/dtos/zone.dto';
+import { ConfirmationService, MenuItem } from 'primeng/api';
 import { MenuModule } from 'primeng/menu';
-import { ConfirmationService } from 'primeng/api';
-import { MessageService } from 'primeng/api';
 import { TooltipModule } from 'primeng/tooltip';
 import { Zone } from 'src/app/core/domain/models/zone';
-import { ConfirmDialog } from "primeng/confirmdialog";
 import { MatIcon } from "@angular/material/icon";
 import { Button } from "primeng/button";
 
 
 @Component({
   selector: 'hta-space-card',
-  imports: [CommonModule, MenuModule, TooltipModule, ConfirmDialog, MatIcon, Button],
+  imports: [CommonModule, MenuModule, TooltipModule, MatIcon, Button],
   templateUrl: './space-card.html',
   styleUrl: './space-card.css',
 })
