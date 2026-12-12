@@ -392,4 +392,39 @@ describe('CameraPlayer', () => {
             fixtureB.destroy();
         });
     });
+
+    describe('HESTIA-BUG-021: Premature EN VIVO prevention & HTTP 409 error.error.code mapping', () => {
+        it('stays in connecting state (no EN VIVO badge) until WhepPlayerService confirms playing', async () => {
+            mockWhepPlayerService.connect.and.callFake(async () => {
+                whepStateSignal.set('connecting');
+                return new MediaStream();
+            });
+
+            await component.startStream();
+            fixture.detectChanges();
+
+            expect(component.state()).toBe('connecting');
+            expect(fixture.debugElement.query(By.css('.animate-pulse'))).toBeFalsy();
+
+            whepStateSignal.set('playing');
+            fixture.detectChanges();
+            expect(component.state()).toBe('playing');
+            expect(fixture.debugElement.query(By.css('.animate-pulse'))).toBeTruthy();
+        });
+
+        it('maps HTTP 409 error.error.code (e.g. GATEWAY_OFFLINE) to unavailable state with specific Spanish message', async () => {
+            mockCameraStreamService.resolveCameraStream.and.returnValue(
+                throwError(() => ({
+                    status: 409,
+                    error: { code: 'GATEWAY_OFFLINE', message: 'Gateway is offline' },
+                })),
+            );
+
+            await component.startStream();
+            fixture.detectChanges();
+
+            expect(component.state()).toBe('unavailable');
+            expect(component.errorMessage()).toBe('El Gateway local se encuentra desconectado.');
+        });
+    });
 });

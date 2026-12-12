@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
-import { DEFAULT_RTC_CONFIGURATION, WhepPlayerService } from './whep-player.service';
+import {
+    DEFAULT_RTC_CONFIGURATION,
+    WHEP_POST_TIMEOUT_MS,
+    WhepPlayerService,
+} from './whep-player.service';
 
 describe('WhepPlayerService', () => {
     let service: WhepPlayerService;
@@ -156,7 +160,7 @@ describe('WhepPlayerService', () => {
         expect(mockPeerConnection.setRemoteDescription).toHaveBeenCalled();
     });
 
-    it('should update mediaStream and state to playing when ontrack fires', async () => {
+    it('should update mediaStream on ontrack and transition to playing only when ICE connects (HESTIA-BUG-021)', async () => {
         window.fetch = jasmine.createSpy('fetch').and.resolveTo({
             ok: true,
             status: 200,
@@ -174,8 +178,13 @@ describe('WhepPlayerService', () => {
             track: mockTrack,
         });
 
-        expect(service.state()).toBe('playing');
+        // ontrack alone must NOT prematurely mark 'playing' while ICE is still 'new'
         expect(service.mediaStream()).toBe(mockStream);
+        expect(service.state()).toBe('connecting');
+
+        mockPeerConnection.iceConnectionState = 'connected';
+        mockPeerConnection.oniceconnectionstatechange();
+        expect(service.state()).toBe('playing');
     });
 
     it('should handle WHEP HTTP negotiation errors gracefully', async () => {
@@ -544,6 +553,84 @@ describe('WhepPlayerService', () => {
             expect(service.state()).toBe('error');
             expect(service.errorMessage()).toBe('Se perdió la conexión con la cámara.');
             expect(interruptionSpy).toHaveBeenCalled();
+        });
+    });
+
+    describe('HESTIA-BUG-021 Reliability Fixes', () => {
+        it('does not let a slow previous disconnect() DELETE tear down a newer connect() session', async () => {
+            let resolveDelete!: (val: any) => void;
+            const firstPc = { ...mockPeerConnection, close: jasmine.createSpy('closeFirst') };
+            const secondPc = { ...mockPeerConnection, close: jasmine.createSpy('closeSecond') };
+            let pcCount = 0;
+            (window as any).RTCPeerConnection = jasmine
+                .createSpy('RTCPeerConnection')
+                .and.callFake(() => (++pcCount === 1 ? firstPc : secondPc));
+
+            window.fetch = jasmine.createSpy('fetch').and.callFake((_url: string, init?: RequestInit) => {
+                if (init?.method === 'DELETE') {
+                    return new Promise((resolve) => {
+                        resolveDelete = resolve;
+                    });
+                }
+                return Promise.resolve({
+                    ok: true,
+                    status: 201,
+                    headers: new Headers({ Location: '/cam/whep/session-1' }),
+                    text: () => Promise.resolve('v=0\r\no=mock-answer\r\n'),
+                } as any);
+            });
+
+            await service.connect('http://localhost:8889/cam/whep', 'token-1');
+            const disconnectPromise = service.disconnect();
+
+            // Immediately start a new session while DELETE from disconnect() is still pending
+            await service.connect('http://localhost:8889/cam/whep', 'token-2');
+            secondPc.iceConnectionState = 'connected';
+            secondPc.oniceconnectionstatechange();
+            expect(service.state()).toBe('playing');
+
+            // Complete slow DELETE from the first session
+            resolveDelete({ ok: true, status: 200 });
+            await disconnectPromise;
+
+            // Second session must remain completely intact and playing
+            expect(firstPc.close).toHaveBeenCalled();
+            expect(secondPc.close).not.toHaveBeenCalled();
+            expect(service.state()).toBe('playing');
+        });
+
+        it('ignores audio track onmute/onended so muted RTSP audio never causes false 2.5s stalls', async () => {
+            window.fetch = jasmine.createSpy('fetch').and.resolveTo({
+                ok: true,
+                status: 201,
+                headers: new Headers(),
+                text: () => Promise.resolve('v=0\r\no=mock-answer\r\n'),
+            } as any);
+
+            const interruptionSpy = jasmine.createSpy('onStreamInterrupted');
+            service.onStreamInterrupted = interruptionSpy;
+
+            await service.connect('http://localhost:8889/cam/whep', 'token-1');
+
+            const audioTrack = {
+                kind: 'audio',
+                stop: jasmine.createSpy('stopAudio'),
+                onmute: null as any,
+                onunmute: null as any,
+                onended: null as any,
+            };
+            mockPeerConnection.ontrack({
+                streams: [{ getTracks: () => [audioTrack] }],
+                track: audioTrack,
+            });
+
+            expect(audioTrack.onmute).toBeNull();
+            expect(audioTrack.onended).toBeNull();
+            expect(interruptionSpy).not.toHaveBeenCalled();
+        });
+
+        it('uses a >= 15s WHEP POST timeout budget independent of ICE gathering', () => {
+            expect(WHEP_POST_TIMEOUT_MS).toBeGreaterThanOrEqual(15000);
         });
     });
 });
