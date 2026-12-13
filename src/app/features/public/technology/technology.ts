@@ -27,7 +27,7 @@ export class Technology {
       category: 'hub',
       tagline: 'El cerebro local.',
       price: '$149',
-      image: 'assets/hub-pro.png', // Placeholder
+      image: 'assets/placeholders/product-placeholder.svg', // Placeholder
       specs: ['Zigbee 3.0', 'Matter', 'Edge AI', 'Batería Respaldo'],
       isNew: true
     },
@@ -37,7 +37,7 @@ export class Technology {
       category: 'cameras',
       tagline: 'Visión nocturna a color.',
       price: '$89',
-      image: 'assets/cam-4k.png',
+      image: 'assets/placeholders/camera-preview.svg',
       specs: ['IP67 Exterior', 'Detección Rostros', 'Foco LED'],
       isNew: false
     },
@@ -47,7 +47,7 @@ export class Technology {
       category: 'sensors',
       tagline: 'Invisible y rápido.',
       price: '$29',
-      image: 'assets/sensor-door.png',
+      image: 'assets/placeholders/product-placeholder.svg',
       specs: ['2 años batería', 'Tamper Alert', 'Ultra-compacto'],
       isNew: false
     },
@@ -57,7 +57,7 @@ export class Technology {
       category: 'actuators',
       tagline: 'Clima perfecto.',
       price: '$119',
-      image: 'assets/thermostat.png',
+      image: 'assets/placeholders/weather-backdrop.svg',
       specs: ['Pantalla OLED', 'Sensor Humedad', 'Aprendizaje'],
       isNew: true
     },
@@ -67,7 +67,7 @@ export class Technology {
       category: 'actuators',
       tagline: 'Entra sin llaves.',
       price: '$199',
-      image: 'assets/lock.png',
+      image: 'assets/placeholders/product-placeholder.svg',
       specs: ['Huella', 'PIN', 'Llave física', 'NFC'],
       isNew: false
     },
@@ -77,7 +77,7 @@ export class Technology {
       category: 'sensors',
       tagline: 'Evita desastres.',
       price: '$39',
-      image: 'assets/water-sensor.png',
+      image: 'assets/placeholders/product-placeholder.svg',
       specs: ['Sirena 80dB', 'Cierre de válvula auto'],
       isNew: false
     }

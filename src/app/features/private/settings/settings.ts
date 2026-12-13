@@ -27,9 +27,9 @@ export class Settings {
   ];
 
   members = [
-    { name: 'Amy Elsner', role: 'Propietario', avatar: 'assets/avatar.jpg' },
-    { name: 'Anna Fali', role: 'Invitado', avatar: 'assets/avatar-2.jpg' },
-    { name: 'Asiya Javayant', role: 'Invitado', avatar: 'assets/avatar-3.jpg' }
+    { name: 'Amy Elsner', role: 'Propietario', avatar: 'assets/placeholders/avatar-placeholder.svg' },
+    { name: 'Anna Fali', role: 'Invitado', avatar: 'assets/placeholders/avatar-placeholder.svg' },
+    { name: 'Asiya Javayant', role: 'Invitado', avatar: 'assets/placeholders/avatar-placeholder.svg' }
   ];
 
   themeOptions = [

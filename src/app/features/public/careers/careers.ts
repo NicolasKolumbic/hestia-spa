@@ -35,6 +35,6 @@ export class Careers {
   ];
 
   techStack = [
-    'assets/logo-rust.svg', 'assets/logo-angular.svg', 'assets/logo-python.svg', 'assets/logo-matter.svg'
+    'assets/placeholders/product-placeholder.svg', 'assets/placeholders/product-placeholder.svg', 'assets/placeholders/product-placeholder.svg', 'assets/placeholders/product-placeholder.svg'
   ];
 }

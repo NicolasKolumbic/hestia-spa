@@ -20,7 +20,7 @@ export class Features {
       rows: 'md:row-span-2', // Tarjeta Alta
       bg: 'bg-gradient-to-br from-slate-900 to-slate-800',
       text: 'text-white',
-      image: 'assets/chip-ai.png' // Placeholder visual
+      image: 'assets/placeholders/product-placeholder.svg' // Placeholder visual
     },
     {
       title: 'Privacidad Blindada',

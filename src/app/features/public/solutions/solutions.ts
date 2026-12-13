@@ -26,7 +26,7 @@ export class Solutions {
         'Cierre automático de perímetros (Geo-cerca)',
         'Notificaciones críticas inmediatas'
       ],
-      image: 'assets/solution-security.jpg', // Placeholder
+      image: 'assets/placeholders/camera-preview.svg', // Placeholder
       color: 'text-red-500',
       bgColor: 'bg-red-500/10'
     },
@@ -42,7 +42,7 @@ export class Solutions {
         'Apagado inteligente por ausencia',
         'Reportes de huella de carbono'
       ],
-      image: 'assets/solution-energy.jpg',
+      image: 'assets/placeholders/product-placeholder.svg',
       color: 'text-green-500',
       bgColor: 'bg-green-500/10'
     },
@@ -58,7 +58,7 @@ export class Solutions {
         'Control por voz natural',
         'Persianas automatizadas por luz solar'
       ],
-      image: 'assets/solution-comfort.jpg',
+      image: 'assets/placeholders/weather-backdrop.svg',
       color: 'text-orange-500',
       bgColor: 'bg-orange-500/10'
     }

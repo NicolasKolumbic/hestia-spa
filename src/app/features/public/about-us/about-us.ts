@@ -15,21 +15,21 @@ export class AboutUs {
       name: 'Matias Banega',
       role: 'Co-Founder & CEO',
       bio: 'Visionario de la integración tecnológica. Obsesionado con hacer que la tecnología compleja se sienta invisible.',
-      image: 'assets/team-matias.jpg', // Placeholder
+      image: 'assets/placeholders/avatar-placeholder.svg', // Placeholder
       linkedin: '#'
     },
     {
       name: 'Alejandro Sartorio',
       role: 'Co-Founder & CTO',
       bio: 'Arquitecto de sistemas. El guardián de la seguridad y el responsable de que Hestia procese todo localmente.',
-      image: 'assets/team-alejandro.jpg',
+      image: 'assets/placeholders/avatar-placeholder.svg',
       linkedin: '#'
     },
     {
       name: 'Nicolás Kolumbic',
       role: 'Head of Product',
       bio: 'Estratega de experiencia de usuario. Se asegura de que tu abuela también pueda usar Hestia.',
-      image: 'assets/team-nicolas.jpg',
+      image: 'assets/placeholders/avatar-placeholder.svg',
       linkedin: '#'
     }
   ];

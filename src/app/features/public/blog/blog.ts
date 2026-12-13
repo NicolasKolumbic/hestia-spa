@@ -23,7 +23,7 @@ export class Blog {
   featuredPost = {
     title: '¿Por qué el procesamiento local (Edge) es el futuro de la privacidad?',
     excerpt: 'Analizamos las diferencias críticas entre enviar tus videos a la nube vs. procesarlos en tu propio hogar. Lo que las grandes tecnológicas no te cuentan.',
-    image: 'assets/blog-privacy.jpg', // Placeholder
+    image: 'assets/placeholders/product-placeholder.svg', // Placeholder
     category: 'Ingeniería',
     readTime: '8 min',
     author: 'Alejandro Sartorio',
@@ -36,7 +36,7 @@ export class Blog {
       id: 1,
       title: '5 Rutinas de iluminación para mejorar tu sueño',
       excerpt: 'Cómo configurar los ciclos circadianos en Hestia para despertar con energía y dormir más rápido.',
-      image: 'assets/blog-sleep.jpg',
+      image: 'assets/placeholders/product-placeholder.svg',
       category: 'Estilo de Vida',
       readTime: '4 min',
       author: 'Equipo Hestia',
@@ -46,7 +46,7 @@ export class Blog {
       id: 2,
       title: 'Ahorra hasta un 30% en calefacción este invierno',
       excerpt: 'Guía práctica para configurar tus termostatos inteligentes y sensores de ventana.',
-      image: 'assets/blog-energy.jpg',
+      image: 'assets/placeholders/product-placeholder.svg',
       category: 'Tutoriales',
       readTime: '6 min',
       author: 'Matias Banega',
@@ -56,7 +56,7 @@ export class Blog {
       id: 3,
       title: 'Matter 1.2: Qué cambia para tus dispositivos',
       excerpt: 'El nuevo estándar de interoperabilidad ya está aquí. Te explicamos cómo Hestia lo integra.',
-      image: 'assets/blog-matter.jpg',
+      image: 'assets/placeholders/product-placeholder.svg',
       category: 'Ingeniería',
       readTime: '5 min',
       author: 'Nicolás Kolumbic',
