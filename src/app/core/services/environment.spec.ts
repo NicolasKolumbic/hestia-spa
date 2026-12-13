@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { environment } from 'src/environments/environment';
 import { Environment } from './environment';
 import { getSocketUrl } from '../../app.config';
 
@@ -12,6 +13,10 @@ describe('Environment', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('should resolve apiUrl from the active Angular environment file', () => {
+    expect(service.apiUrl).toBe(environment.apiUrl);
   });
 
   it('should return socketUrl consistent with current environment', () => {

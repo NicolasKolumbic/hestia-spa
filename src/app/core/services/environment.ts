@@ -7,7 +7,7 @@ import { environment } from 'src/environments/environment';
 export class Environment {
 
   get apiUrl(): string {
-    return this.isProduction ? 'https://hestia-web-api.onrender.com/api' : 'http://localhost:3000/api';
+    return environment.apiUrl || (this.isProduction ? 'https://hestia-web-api.onrender.com/api' : 'http://localhost:3000/api');
   }
 
   get socketUrl(): string {
