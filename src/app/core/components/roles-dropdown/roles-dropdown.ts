@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Dropdown } from "@shared/components/dropdown/dropdown";
 import { ReactiveFormsModule } from "@angular/forms";
 import { HostControl } from '@shared/directives/host-control';
@@ -21,6 +22,7 @@ export class RolesDropdown implements OnInit {
 
   #hostControl = inject<ControlAccessor<string>>(HostControl);
   #roleService = inject(RolesService);
+  #destroyRef = inject(DestroyRef);
 
   control = this.#hostControl.control;
   options = signal<DropdownOption[]>([]);
@@ -30,14 +32,17 @@ export class RolesDropdown implements OnInit {
 
   ngOnInit(): void {
     if (!this.options().length) {
-      this.#roleService.getAllRoles().subscribe((roles) => {
-        this.options.set(roles.map((role) => ({
-          value: role.id,
-          label: role.name
-        })))
+      this.#roleService
+        .getAllRoles()
+        .pipe(takeUntilDestroyed(this.#destroyRef))
+        .subscribe((roles) => {
+          this.options.set(roles.map((role) => ({
+            value: role.id,
+            label: role.name
+          })));
 
-        this.#init();
-      });
+          this.#init();
+        });
     } else {
       this.#init();
     }
@@ -51,13 +56,16 @@ export class RolesDropdown implements OnInit {
       }
     }
 
-    this.#hostControl.control().valueChanges.subscribe((selectedRoleValue: string) => {
-      const role = this.options().find((role) => role.value === selectedRoleValue);
-      if (role) {
-        this.changes.emit(role);
-      } else {
-        this.clear.emit();
-      }
-    })
+    this.#hostControl
+      .control()
+      .valueChanges.pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe((selectedRoleValue: string) => {
+        const role = this.options().find((role) => role.value === selectedRoleValue);
+        if (role) {
+          this.changes.emit(role);
+        } else {
+          this.clear.emit();
+        }
+      });
   }
 }

@@ -1,4 +1,6 @@
 import { Binding, Component, ComponentRef, DestroyRef, inject, input, inputBinding, model, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { take } from 'rxjs';
 import { ViewContainer } from '@shared/directives/view-container';
 import { DrawerModule, Drawer as ngDrawer } from 'primeng/drawer';
 import { Button } from '../button/button';
@@ -25,8 +27,15 @@ export class Drawer {
   #component = signal<ComponentRef<DrawerBody> | null>(null);
 
   constructor() {
-    this.#drawerManagerService.onDrawerOpen$.subscribe((drawerRef: InternalDrawer<unknown>) => {
-      this.#openDrawer(drawerRef);
+    this.#drawerManagerService.onDrawerOpen$
+      .pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe((drawerRef: InternalDrawer<unknown>) => {
+        this.#openDrawer(drawerRef);
+      });
+
+    this.#destroyRef.onDestroy(() => {
+      this.#component()?.destroy();
+      this.#component.set(null);
     });
   }
 
@@ -38,11 +47,13 @@ export class Drawer {
   closeHandler(): void {
     if (this.drawerRef()) {
       if (this.drawerRef()!.beforeClose.hasLink) {
-        this.drawerRef()!.beforeClose.result().subscribe((close: boolean | undefined) => {
-          if (close) {
-            this.#close()
-          }
-        })
+        this.drawerRef()!.beforeClose.result()
+          .pipe(take(1), takeUntilDestroyed(this.#destroyRef))
+          .subscribe((close: boolean | undefined) => {
+            if (close) {
+              this.#close()
+            }
+          })
       } else {
         this.#close()
       }

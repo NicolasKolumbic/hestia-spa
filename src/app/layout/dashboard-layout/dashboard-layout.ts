@@ -1,4 +1,5 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet } from "@angular/router";
 import { Navbar } from '../navbar/navbar';
@@ -19,6 +20,7 @@ import { Drawer } from "@shared/components/drawer/drawer";
 })
 export class DashboardLayout implements OnInit {
   pageTitle = signal<string>('');
+  #destroyRef = inject(DestroyRef);
 
   private routeMap: { [key: string]: string } = {
     '/app/dashboard': 'SECTIONS.DASHBOARD',
@@ -37,11 +39,12 @@ export class DashboardLayout implements OnInit {
 
   ngOnInit() {
     this.router.events.pipe(
-      filter(event => event instanceof NavigationEnd),
-      map((event: any) => event.urlAfterRedirects),
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
       startWith(this.router.url),
       map((url: string) => this.getKey(url)),
-      switchMap(key => this.translate.stream(key))
+      switchMap(key => this.translate.stream(key)),
+      takeUntilDestroyed(this.#destroyRef),
     ).subscribe(title => {
       this.pageTitle.set(title);
     });

@@ -46,7 +46,8 @@ export class HostControl<T> implements ControlValueAccessor, OnInit, OnDestroy, 
 
     if (ngControl instanceof NgModel) {
       this.control.set(ngControl.control);
-      ngControl.control.valueChanges.subscribe((value) => {
+      this.#subscription?.unsubscribe();
+      this.#subscription = ngControl.control.valueChanges.subscribe((value) => {
         if (ngControl.model !== value || ngControl.viewModel !== value) {
           ngControl.viewToModelUpdate(value);
         }
@@ -132,6 +133,8 @@ export class HostControl<T> implements ControlValueAccessor, OnInit, OnDestroy, 
 
   ngOnDestroy(): void {
     this.#subscription?.unsubscribe();
+    this.#subscription = undefined;
+    this.#removeErrors();
   }
 
   #hasErrors(): boolean {

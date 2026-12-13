@@ -1,4 +1,5 @@
-import { AfterViewInit, Directive, effect, ElementRef, inject, input, output } from '@angular/core';
+import { AfterViewInit, DestroyRef, Directive, effect, ElementRef, inject, input, output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map, Marker, marker, icon, Map, tileLayer, LeafletMouseEvent } from 'leaflet';
 import { timer } from 'rxjs';
 
@@ -20,6 +21,8 @@ export class RenderMap implements AfterViewInit {
   locationChange = output<{ lat: number; lng: number }>();
 
   #el = inject(ElementRef);
+  #destroyRef = inject(DestroyRef);
+  #destroyed = false;
   #map?: Map;
   #marker?: Marker;
 
@@ -29,17 +32,25 @@ export class RenderMap implements AfterViewInit {
       this.lng();
       this.updateMarker();
     });
-  }
 
-  ngAfterViewInit(): void {
-    timer(100).subscribe(() => {
-      this.#initMap();
-      this.updateMarker();
+    this.#destroyRef.onDestroy(() => {
+      this.#destroyed = true;
+      this.#destroyMap();
     });
   }
 
+  ngAfterViewInit(): void {
+    timer(100)
+      .pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe(() => {
+        if (this.#destroyed) return;
+        this.#initMap();
+        this.updateMarker();
+      });
+  }
+
   #initMap(): void {
-    if (this.#map) return;
+    if (this.#destroyed || this.#map) return;
 
     const defaultIcon = icon({
       iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
@@ -113,6 +124,20 @@ export class RenderMap implements AfterViewInit {
     if (recenter) {
       this.#map.invalidateSize();
       this.#map.flyTo([lat, lng], 15, { duration: 1.2 });
+    }
+  }
+
+  #destroyMap(): void {
+    if (this.#marker) {
+      this.#marker.off();
+      this.#marker.remove();
+      this.#marker = undefined;
+    }
+
+    if (this.#map) {
+      this.#map.off();
+      this.#map.remove();
+      this.#map = undefined;
     }
   }
 
