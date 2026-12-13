@@ -25,20 +25,26 @@ export class Dialog {
   content = contentChild<DialogContent>("content");
 
   confirmHandler(): void {
-    if (this.content() && !this.content()!.isInvalid()) {
-      const data = this.content()!.getData();
-      this.confirm.emit(data);
+    const content = this.content();
+    if (!content) {
+      this.confirm.emit(undefined);
       this.show.set(false);
-      this.content()!.getForm().reset();
-    } else {
-      this.content()!.getForm().markAllAsTouched();
+      return;
     }
 
+    if (!content.isInvalid()) {
+      const data = content.getData();
+      this.confirm.emit(data);
+      this.show.set(false);
+      content.getForm()?.reset();
+    } else {
+      content.getForm()?.markAllAsTouched();
+    }
   }
 
   cancelHandler(): void {
     this.cancel.emit();
-    this.content()!.getForm().reset();
+    this.content()?.getForm()?.reset();
     this.show.set(false);
   }
 }

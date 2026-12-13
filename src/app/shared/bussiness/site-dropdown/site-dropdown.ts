@@ -1,4 +1,5 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MenuItem } from 'primeng/api';
 import { Menu } from "primeng/menu";
 import { Dialog } from "@shared/components/dialog/dialog";
@@ -26,6 +27,7 @@ export class SiteDropdown implements OnInit {
   isFormOpen = signal(false);
 
   #siteService = inject<SpaceService>(SpaceService);
+  #destroyRef = inject(DestroyRef);
 
   menuItems = signal<MenuItem[]>([]);
   currentSite = signal<MenuItem | null>(null);
@@ -41,7 +43,10 @@ export class SiteDropdown implements OnInit {
 
   ngOnInit() {
     this.#siteService.getAll()
-      .pipe(tap((response: QueryResponse<SiteCard>) => this.#buildMenuItems(response.items)))
+      .pipe(
+        tap((response: QueryResponse<SiteCard>) => this.#buildMenuItems(response.items)),
+        takeUntilDestroyed(this.#destroyRef),
+      )
       .subscribe((response: QueryResponse<SiteCard>) => {
         const sites = response.items;
         this.sites.set(sites);
@@ -67,9 +72,7 @@ export class SiteDropdown implements OnInit {
         label: site.name,
         icon: this.#getIcon(site),
         id: site.siteId,
-        styleClass: this.currentSite() && site.siteId === this.currentSite()!.id ? 'font-bold text-orange-600' : '',
-      }
-      item.command = () => this.selectSite(item);
+      };
       return item;
     });
     this.menuItems.set(menuItems);
@@ -77,13 +80,13 @@ export class SiteDropdown implements OnInit {
 
   #getIcon(site: SiteCard): string {
     if (site.type === SiteType.COMMERCIAL) {
-      return 'icon-building-office'
+      return 'business';
     } else if (site.type === SiteType.INDUSTRIAL) {
-      return 'factory'
+      return 'factory';
     } else if (site.type === SiteType.INSTITUTIONAL) {
-      return 'account_balance'
+      return 'account_balance';
     } else if (site.type === SiteType.RURAL) {
-      return 'agriculture'
+      return 'agriculture';
     } else {
       return 'house';
     }

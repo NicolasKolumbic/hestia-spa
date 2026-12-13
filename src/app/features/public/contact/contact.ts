@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -21,7 +21,9 @@ import { DropdownOption } from '@shared/abstractions/dropdown/dropdown-option';
 })
 export class Contact {
   contactForm: FormGroup;
-  loading = false;
+  loading = signal(false);
+  #destroyRef = inject(DestroyRef);
+  #submitTimer?: ReturnType<typeof setTimeout>;
 
   // Opciones de "Intención"
   subjects: DropdownOption[] = [
@@ -38,15 +40,24 @@ export class Contact {
       subject: [null, Validators.required], // Dropdown
       message: ['', [Validators.required, Validators.minLength(10)]]
     });
+
+    this.#destroyRef.onDestroy(() => {
+      if (this.#submitTimer) {
+        clearTimeout(this.#submitTimer);
+        this.#submitTimer = undefined;
+      }
+    });
   }
 
-  onSubmit() {
+  onSubmit(): void {
     if (this.contactForm.valid) {
-      this.loading = true;
+      if (this.loading()) return;
+      this.loading.set(true);
 
       // Simulación de envío API
-      setTimeout(() => {
-        this.loading = false;
+      this.#submitTimer = setTimeout(() => {
+        this.#submitTimer = undefined;
+        this.loading.set(false);
         this.messageService.add({ severity: 'success', summary: 'Mensaje Enviado', detail: 'Un especialista de Hestia te contactará pronto.' });
         this.contactForm.reset();
       }, 1500);

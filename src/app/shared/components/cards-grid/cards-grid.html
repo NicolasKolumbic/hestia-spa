@@ -1,10 +1,10 @@
 <div class="card flex justify-center">
-    <p-paginator (onPageChange)="onPageChange($event)" [first]="0" [rows]="paginator()?.rowsByPage ?? 10"
-        [totalRecords]="paginator()?.totalCount ?? 0" [rowsPerPageOptions]="[10, 20, 30]" />
+    <p-paginator (onPageChange)="onPageChange($event)" [first]="effectiveFirst()" [rows]="effectiveRows()"
+        [totalRecords]="effectiveTotalRecords()" [rowsPerPageOptions]="[10, 20, 30]" />
 </div>
 <p-divider />
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-    @for (item of items(); track $index) {
+    @for (item of visibleItems(); track $index) {
     <ng-container *ngTemplateOutlet="contentTemplate();context: { $implicit: item }" />
     } @empty {
     @if(emptyTemplate()) {

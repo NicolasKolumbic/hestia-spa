@@ -1,4 +1,5 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { SectionWrapper } from "@shared/components/section-wrapper/section-wrapper";
 import { ClientLocationCard } from "./components/client-location-card/client-location-card";
@@ -17,9 +18,11 @@ import { Button as ngButton } from 'primeng/button';
 export class ClientLocations implements OnInit {
   #spaceService = inject(SpaceService);
   #router = inject(Router);
+  #destroyRef = inject(DestroyRef);
 
   sites = signal<SiteCard[]>([]);
   selectedSite = signal<SiteCard | null>(null);
+  showMobileMap = signal<boolean>(false);
 
   ngOnInit(): void {
     this.loadSites();
@@ -34,12 +37,19 @@ export class ClientLocations implements OnInit {
     this.selectedSite.set(site);
   }
 
+  toggleMobileMap(): void {
+    this.showMobileMap.update((visible) => !visible);
+  }
+
   loadSites(): void {
-    this.#spaceService.getAll().subscribe((response) => {
-      this.sites.set(response.items);
-      if (response.items.length > 0 && !this.selectedSite()) {
-        this.selectedSite.set(response.items[0]);
-      }
-    });
+    this.#spaceService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe((response) => {
+        this.sites.set(response.items);
+        if (response.items.length > 0 && !this.selectedSite()) {
+          this.selectedSite.set(response.items[0]);
+        }
+      });
   }
 }

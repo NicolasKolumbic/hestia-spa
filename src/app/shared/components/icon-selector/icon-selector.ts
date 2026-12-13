@@ -1,9 +1,11 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { HostControl } from '@shared/directives/host-control';
 import { ButtonModule } from 'primeng/button';
 import { Icon } from '@shared/abstractions/icon-selector/icon';
 import { MatIconModule } from '@angular/material/icon';
 import { NgClass } from '@angular/common';
+import { map, startWith, switchMap } from 'rxjs';
 
 @Component({
   selector: 'hta-icon-selector',
@@ -21,9 +23,17 @@ export class IconSelector {
 
   selected = computed<string>(() => this.control.value());
 
-  hasError = computed(() => {
-    return this.control.control().invalid && this.control.control().touched;
-  });
+  hasError = toSignal(
+    toObservable(this.control.control).pipe(
+      switchMap((ctrl) =>
+        ctrl.events.pipe(
+          startWith(null),
+          map(() => ctrl.invalid && (ctrl.touched || ctrl.dirty)),
+        ),
+      ),
+    ),
+    { initialValue: false },
+  );
 
   selectHandler(icon: Icon) {
     this.control.setValue(icon.name);

@@ -1,23 +1,32 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { Contact } from './contact';
 
-describe('Contact', () => {
-  let component: Contact;
-  let fixture: ComponentFixture<Contact>;
-
+describe('Contact (HESTIA-BUG-045 zoneless signals)', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [Contact]
-    })
-    .compileComponents();
-
-    fixture = TestBed.createComponent(Contact);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
+      imports: [Contact],
+      providers: [provideZonelessChangeDetection()],
+    }).compileComponents();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('toggles loading signal reactively on valid submit without leaking timer on destroy', async () => {
+    const fixture = TestBed.createComponent(Contact);
+    const component = fixture.componentInstance;
+    await fixture.whenStable();
+
+    expect(component.loading()).toBeFalse();
+
+    component.contactForm.setValue({
+      name: 'Ada',
+      email: 'ada@hestia.com.ar',
+      subject: 'support',
+      message: 'Consulta de prueba para el sistema Hestia.',
+    });
+
+    component.onSubmit();
+    expect(component.loading()).toBeTrue();
+
+    fixture.destroy();
   });
 });

@@ -62,7 +62,7 @@
                 <div
                     class="mt-12 h-48 w-full rounded-2xl bg-[var(--surface-900)] relative overflow-hidden group border border-[var(--surface-200)] dark:border-white/10">
                     <div
-                        class="absolute inset-0 bg-[url('https://api.mapbox.com/styles/v1/mapbox/dark-v10/static/-60.6393, -32.9587,13,0/600x300?access_token=YOUR_TOKEN')] bg-cover bg-center opacity-60 grayscale group-hover:grayscale-0 transition-all duration-500">
+                        class="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-900 to-orange-950/60 opacity-90 transition-all duration-500">
                     </div>
                     <div
                         class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-orange-500 text-3xl drop-shadow-lg">
@@ -120,7 +120,7 @@
               </textarea>
                         </div>
 
-                        <p-button type="submit" label="Enviar Mensaje" [loading]="loading" icon="pi pi-send"
+                        <p-button type="submit" label="Enviar Mensaje" [loading]="loading()" icon="pi pi-send"
                             iconPos="right"
                             styleClass="!bg-orange-600 !border-orange-600 !w-full !py-3 !text-lg !font-bold !rounded-xl shadow-lg shadow-orange-500/20 hover:!bg-orange-700">
                         </p-button>

@@ -1,9 +1,11 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { DropdownOption } from '@shared/abstractions/dropdown/dropdown-option';
 import { HostControl } from '@shared/directives/host-control';
 import { Message } from 'primeng/message';
 import { MultiSelectModule } from 'primeng/multiselect';
+import { map, startWith, switchMap } from 'rxjs';
 
 @Component({
   selector: 'hta-multi-select',
@@ -23,7 +25,15 @@ export class MultiSelect {
 
   control = inject(HostControl);
 
-  hasError = computed(() => {
-    return this.control.control().invalid && this.control.control().touched;
-  });
+  hasError = toSignal(
+    toObservable(this.control.control).pipe(
+      switchMap((ctrl) =>
+        ctrl.events.pipe(
+          startWith(null),
+          map(() => ctrl.invalid && (ctrl.touched || ctrl.dirty)),
+        ),
+      ),
+    ),
+    { initialValue: false },
+  );
 }

@@ -1,23 +1,28 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-
+import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { Button } from './button';
 
-describe('Button', () => {
-  let component: Button;
-  let fixture: ComponentFixture<Button>;
+@Component({
+  standalone: true,
+  imports: [Button],
+  template: `<hta-button label="Eliminar" icon="pi-trash" severity="danger" />`,
+})
+class ButtonHostComponent {}
 
+describe('Button (HESTIA-BUG-045 severity binding)', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [Button]
-    })
-    .compileComponents();
-
-    fixture = TestBed.createComponent(Button);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
+      imports: [ButtonHostComponent],
+      providers: [provideZonelessChangeDetection()],
+    }).compileComponents();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('binds severity input to inner PrimeNG pButton', async () => {
+    const fixture = TestBed.createComponent(ButtonHostComponent);
+    await fixture.whenStable();
+
+    const btn = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(btn).toBeTruthy();
+    expect(btn.className).toContain('p-button-danger');
   });
 });

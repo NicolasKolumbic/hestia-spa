@@ -20,7 +20,7 @@
                 @for (step of steps; track step.id) {
                 <div (click)="manualSelect(step.id)"
                     class="group cursor-pointer p-6 rounded-2xl border transition-all duration-300 relative overflow-hidden
-                   {{ activeStep === step.id 
+                   {{ activeStep() === step.id 
                       ? 'bg-white dark:bg-slate-800 border-orange-500 shadow-xl scale-105' 
                       : 'bg-transparent border-transparent hover:bg-white/50 dark:hover:bg-white/5 opacity-60 hover:opacity-100' }}">
 
@@ -32,10 +32,10 @@
 
                     <div class="flex gap-6">
                         <div class="w-12 h-12 rounded-full flex items-center justify-center text-xl font-bold transition-all duration-300 shrink-0
-                          {{ activeStep === step.id 
+                          {{ activeStep() === step.id 
                              ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/40' 
                              : 'bg-[var(--surface-200)] dark:bg-slate-700 text-[var(--surface-500)]' }}">
-                            @if (activeStep > step.id) {
+                            @if (activeStep() > step.id) {
                             <i class="pi pi-check"></i> } @else {
                             <span>{{ step.id + 1 }}</span>
                             }
@@ -44,12 +44,12 @@
                         <div>
                             <h3 class="text-xl font-bold mb-2 dark:text-white flex items-center gap-2">
                                 {{ step.title }}
-                                @if (activeStep === step.id) {
+                                @if (activeStep() === step.id) {
                                 <span class="text-xs text-orange-500 animate-pulse">● Ahora</span>
                                 }
                             </h3>
                             <p class="text-[var(--surface-600)] dark:text-[var(--surface-400)] text-sm leading-relaxed transition-all duration-300"
-                                [ngClass]="activeStep === step.id ? 'max-h-24 opacity-100' : 'max-h-0 lg:max-h-20 opacity-0 lg:opacity-100 overflow-hidden'">
+                                [ngClass]="activeStep() === step.id ? 'max-h-24 opacity-100' : 'max-h-0 lg:max-h-20 opacity-0 lg:opacity-100 overflow-hidden'">
                                 {{ step.desc }}
                             </p>
                         </div>
@@ -86,21 +86,21 @@
                             <div
                                 class="w-24 h-24 rounded-full bg-slate-800 flex items-center justify-center mb-6 relative">
                                 <i
-                                    [class]="'pi text-4xl ' + steps[activeStep].screenIcon + ' ' + (activeStep === 0 ? 'text-blue-400 animate-spin' : activeStep === 1 ? 'text-green-400' : 'text-orange-500')"></i>
+                                    [class]="'pi text-4xl ' + steps[activeStep()].screenIcon + ' ' + (activeStep() === 0 ? 'text-blue-400 animate-spin' : activeStep() === 1 ? 'text-green-400' : 'text-orange-500')"></i>
 
-                                @if (activeStep === 0) {
+                                @if (activeStep() === 0) {
                                 <div class="absolute inset-0 border-2 border-blue-500/50 rounded-full animate-ping">
                                 </div>
                                 }
                             </div>
 
-                            <h3 class="text-2xl font-bold mb-2">{{ steps[activeStep].screenTitle }}</h3>
-                            <p class="text-slate-400 text-sm mb-8">{{ steps[activeStep].screenStatus }}</p>
+                            <h3 class="text-2xl font-bold mb-2">{{ steps[activeStep()].screenTitle }}</h3>
+                            <p class="text-slate-400 text-sm mb-8">{{ steps[activeStep()].screenStatus }}</p>
 
                             <div
                                 class="w-full h-12 rounded-xl flex items-center justify-center font-bold text-sm transition-colors duration-300
-                          {{ activeStep === 0 ? 'bg-slate-700 text-slate-400' : 'bg-orange-600 text-white shadow-lg shadow-orange-500/40' }}">
-                                {{ activeStep === 0 ? 'Conectando...' : 'Continuar' }}
+                          {{ activeStep() === 0 ? 'bg-slate-700 text-slate-400' : 'bg-orange-600 text-white shadow-lg shadow-orange-500/40' }}">
+                                {{ activeStep() === 0 ? 'Conectando...' : 'Continuar' }}
                             </div>
 
                         </div>

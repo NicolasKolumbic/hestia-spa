@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { ButtonModule } from 'primeng/button';
 
 @Component({
@@ -8,9 +8,9 @@ import { ButtonModule } from 'primeng/button';
   templateUrl: './how-it-works.html',
   styleUrl: './how-it-works.css',
 })
-export class HowItWorks {
-  activeStep = 0;
-  intervalId: any;
+export class HowItWorks implements OnInit, OnDestroy {
+  activeStep = signal(0);
+  intervalId?: ReturnType<typeof setInterval>;
 
   steps = [
     {
@@ -42,23 +42,31 @@ export class HowItWorks {
     }
   ];
 
-  ngOnInit() {
-    // Rotación automática de pasos para demostración
+  ngOnInit(): void {
     this.startAutoPlay();
   }
 
-  ngOnDestroy() {
-    clearInterval(this.intervalId);
+  ngOnDestroy(): void {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = undefined;
+    }
   }
 
-  startAutoPlay() {
+  startAutoPlay(): void {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+    }
     this.intervalId = setInterval(() => {
-      this.activeStep = (this.activeStep + 1) % this.steps.length;
-    }, 4000); // Cambia cada 4 segundos
+      this.activeStep.update((current) => (current + 1) % this.steps.length);
+    }, 4000);
   }
 
-  manualSelect(index: number) {
-    clearInterval(this.intervalId); // Detiene el autoplay si el usuario interactúa
-    this.activeStep = index;
+  manualSelect(index: number): void {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = undefined;
+    }
+    this.activeStep.set(index);
   }
 }
