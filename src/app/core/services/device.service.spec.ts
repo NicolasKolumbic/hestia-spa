@@ -902,4 +902,101 @@ describe('DeviceService', () => {
       expect(cancelSpy).not.toHaveBeenCalled();
     });
   });
+
+  describe('Monotonic getAllDevices Merge & Watchdog Reconciliation (HESTIA-BUG-036)', () => {
+    it('does not overwrite a newer WebSocket confirmed channel state when a slower GET /devices returns stale T1 snapshot', () => {
+      // Initial device with newer WS confirmation at T2
+      const newerLight = new Device({
+        id: 'light-1',
+        name: 'Luz Cocina',
+        status: 'ONLINE',
+        channels: [
+          {
+            channelId: 'ch-light',
+            deviceId: 'light-1',
+            channelIndex: 0,
+            name: 'Light',
+            type: 'SWITCH',
+            isPrimary: true,
+            isOn: true,
+            payload: {
+              lastProcessedCommandId: 'cmd-t2',
+              lastConfirmedAt: '2026-12-12T12:00:10.000Z',
+            },
+          },
+        ],
+      });
+      service.devices.set([newerLight]);
+
+      service.getAllDevices().subscribe();
+
+      const req = httpMock.expectOne('http://localhost:3000/api/devices');
+      // Stale snapshot T1 < T2
+      req.flush([
+        {
+          id: 'light-1',
+          name: 'Luz Cocina',
+          status: 'ONLINE',
+          channels: [
+            {
+              channelId: 'ch-light',
+              deviceId: 'light-1',
+              channelIndex: 0,
+              name: 'Light',
+              type: 'SWITCH',
+              isPrimary: true,
+              isOn: false,
+              payload: {
+                lastProcessedCommandId: 'cmd-t1',
+                lastConfirmedAt: '2026-12-12T12:00:01.000Z',
+              },
+            },
+          ],
+        },
+      ]);
+
+      const ch = service.findChannelById('ch-light')!;
+      expect(ch.isOn).toBeTrue();
+      expect(ch.payload.lastProcessedCommandId).toBe('cmd-t2');
+    });
+
+    it('reconciles watchdogs on getAllDevices: starts IN_FLIGHT watchdog and cancels watchdogs for resolved or removed channels', () => {
+      service.devices.set([mockLightDevice]);
+      service.startWatchdog('ch-removed', 'cmd-orphan');
+      const startSpy = spyOn(service, 'startWatchdog').and.callThrough();
+      const cancelSpy = spyOn(service, 'cancelWatchdog').and.callThrough();
+
+      service.getAllDevices().subscribe();
+      const req = httpMock.expectOne('http://localhost:3000/api/devices');
+      req.flush([
+        {
+          id: 'light-1',
+          name: 'Luz Cocina',
+          status: 'ONLINE',
+          channels: [
+            {
+              channelId: 'ch-light',
+              deviceId: 'light-1',
+              channelIndex: 0,
+              name: 'Light',
+              type: 'SWITCH',
+              isPrimary: true,
+              isOn: false,
+              payload: {
+                pendingState: {
+                  commandId: 'cmd-pending-get',
+                  requestedState: { isOn: true },
+                  requestedAt: '2026-12-12T12:05:00.000Z',
+                  status: 'IN_FLIGHT',
+                },
+              },
+            },
+          ],
+        },
+      ]);
+
+      expect(startSpy).toHaveBeenCalledWith('ch-light', 'cmd-pending-get');
+      expect(cancelSpy).toHaveBeenCalledWith('ch-removed');
+    });
+  });
 });

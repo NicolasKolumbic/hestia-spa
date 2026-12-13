@@ -19,6 +19,11 @@ export class WeatherService {
             this.#ws.connect();
             this.#ws.emit('subscribe_weather', { lat, lon });
 
+            // Re-subscribe automatically after every Socket.IO reconnect (HESTIA-BUG-036)
+            const connectSub = this.#ws.listen('connect').subscribe(() => {
+                this.#ws.emit('subscribe_weather', { lat, lon });
+            });
+
             const socketSub = this.#ws.listen<WeatherTimeStampDto>('weather_update').subscribe({
                 next: (data) => subscriber.next(data),
                 error: (err) => subscriber.error(err),
@@ -26,6 +31,7 @@ export class WeatherService {
             });
 
             return () => {
+                connectSub.unsubscribe();
                 socketSub.unsubscribe();
                 this.#ws.emit('unsubscribe_weather', { lat, lon });
             };

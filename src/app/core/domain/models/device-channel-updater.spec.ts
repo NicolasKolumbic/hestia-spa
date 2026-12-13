@@ -321,4 +321,51 @@ describe('applyMonotonicUpdate', () => {
         expect(result.channel.isOn).toBeFalse();
         expect(result.channel.payload.lastFailedCommand?.commandId).toBe('cmd-failing');
     });
+
+    it('9. Applies payload-only updates (brightness/targetTemp/mode) even when isOn does not change (HESTIA-BUG-036)', () => {
+        const currentChannel = new DeviceChannel({
+            ...baseChannelDto,
+            isOn: true,
+            payload: {
+                brightness: 50,
+                lastProcessedCommandId: 'cmd-200',
+                lastConfirmedAt: '2026-12-12T10:00:00.000Z',
+            },
+        });
+
+        const payloadOnlyUpdate: DeviceChannelDto = {
+            ...baseChannelDto,
+            isOn: true,
+            payload: {
+                brightness: 85,
+                lastProcessedCommandId: 'cmd-200',
+                lastConfirmedAt: '2026-12-12T10:00:00.000Z',
+            },
+        };
+
+        const result = applyMonotonicUpdate(currentChannel, payloadOnlyUpdate);
+        expect(result.applied).toBeTrue();
+        expect(result.channel.isOn).toBeTrue();
+        expect(result.channel.payload.brightness).toBe(85);
+    });
+
+    it('10. Preserves current physical isOn when partial incoming DTO omits isOn (HESTIA-BUG-036)', () => {
+        const currentChannel = new DeviceChannel({
+            ...baseChannelDto,
+            isOn: true,
+            payload: { targetTemp: 22 },
+        });
+
+        const partialIncoming = {
+            channelId: baseChannelDto.channelId,
+            deviceId: baseChannelDto.deviceId,
+            payload: { targetTemp: 24, mode: 'COOL' },
+        } as unknown as DeviceChannelDto;
+
+        const result = applyMonotonicUpdate(currentChannel, partialIncoming);
+        expect(result.applied).toBeTrue();
+        expect(result.channel.isOn).toBeTrue();
+        expect(result.channel.payload['targetTemp']).toBe(24);
+        expect(result.channel.payload['mode']).toBe('COOL');
+    });
 });

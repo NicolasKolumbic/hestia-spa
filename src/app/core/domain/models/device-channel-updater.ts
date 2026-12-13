@@ -18,6 +18,24 @@ export interface MonotonicUpdateResult {
         | 'OUT_OF_ORDER_STALE_CONFIRMATION';
 }
 
+function stableSerialize(value: unknown): string {
+    if (value === null || value === undefined || typeof value !== 'object') {
+        return JSON.stringify(value);
+    }
+    if (Array.isArray(value)) {
+        return `[${value.map((item) => stableSerialize(item)).join(',')}]`;
+    }
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record)
+        .filter((k) => record[k] !== undefined)
+        .sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${stableSerialize(record[k])}`).join(',')}}`;
+}
+
+function arePayloadsEqual(a: DeviceChannelPayload, b: DeviceChannelPayload): boolean {
+    return stableSerialize(a) === stableSerialize(b);
+}
+
 /**
  * Applies a centralized monotonic update to a DeviceChannel instance.
  * Guarantees that:
@@ -142,12 +160,17 @@ export function applyMonotonicUpdate(
     // (e.g. from WebSocket final confirmation, reconciliation GET, or state update)
     // =========================================================================
 
-    // B.1: Duplicate confirmed state check
-    const isSameIsOn = incoming.isOn === current.isOn;
+    // Preserve current physical isOn when a partial payload omits isOn
+    const incomingIsOn = typeof incoming.isOn === 'boolean' ? incoming.isOn : current.isOn;
+
+    // B.1: Duplicate confirmed state check (also verifies payload content equality so
+    // non-isOn updates such as brightness, color, mode, targetTemp, or metadata are never dropped)
+    const isSameIsOn = incomingIsOn === current.isOn;
     const isSameProcessed = incomingProcessedCmdId === currentProcessedCmdId;
     const isSameConfirmedAt = incomingPayload.lastConfirmedAt === currentPayload.lastConfirmedAt;
     const isSameFailed = incomingFailedCmd?.commandId === currentFailedCmd?.commandId;
     const isSameUncertain = incomingUncertainCmd?.commandId === currentUncertainCmd?.commandId;
+    const isSamePayload = arePayloadsEqual(currentPayload, incomingPayload);
 
     if (
         !currentPending &&
@@ -155,7 +178,8 @@ export function applyMonotonicUpdate(
         isSameProcessed &&
         isSameConfirmedAt &&
         isSameFailed &&
-        isSameUncertain
+        isSameUncertain &&
+        isSamePayload
     ) {
         return {
             channel: current,
@@ -199,7 +223,7 @@ export function applyMonotonicUpdate(
         incomingFailedCmd &&
         incomingFailedCmd.commandId === currentPending.commandId;
 
-    const resolvedIsOn = isFailureResolution ? current.isOn : incoming.isOn;
+    const resolvedIsOn = isFailureResolution ? current.isOn : incomingIsOn;
 
     return {
         channel: new DeviceChannel(createMergedDto(resolvedIsOn)),

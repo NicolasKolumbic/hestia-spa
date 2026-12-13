@@ -104,7 +104,11 @@ export class DeviceService implements OnDestroy {
 
         // 2. Recovery on socket reconnect: fetch authoritative state from Cloud
         const connectSub = this.#ws.listen('connect').subscribe(() => {
-            this.getAllDevices().subscribe();
+            this.getAllDevices().subscribe({
+                error: (err) => {
+                    console.warn('Failed to refresh devices after WebSocket reconnect:', err);
+                },
+            });
         });
         this.wsSubscriptions.push(connectSub);
 
@@ -159,9 +163,83 @@ export class DeviceService implements OnDestroy {
 
     getAllDevices(): Observable<Device[]> {
         return this.#http.get<DeviceDto[]>(`${this.#apiUrl}`).pipe(
-            map(devices => devices.map(device => new Device(device))),
-            tap(devices => this.devices.set(devices))
+            map((deviceDtos) => this.mergeFetchedDevicesMonotonically(deviceDtos)),
+            tap((mergedDevices) => {
+                this.devices.set(mergedDevices);
+                this.reconcileWatchdogs(mergedDevices);
+            })
         );
+    }
+
+    /**
+     * Merges a backend snapshot of devices against in-memory channels using
+     * applyMonotonicUpdate() so a slow GET response never overwrites newer
+     * WebSocket channel updates, while reflecting added/removed devices.
+     */
+    private mergeFetchedDevicesMonotonically(deviceDtos: DeviceDto[]): Device[] {
+        const existingChannelsById = new Map<string, DeviceChannel>();
+        for (const existingDevice of this.devices()) {
+            for (const ch of existingDevice.channels) {
+                existingChannelsById.set(ch.channelId, ch);
+            }
+        }
+
+        return deviceDtos.map((dto) => {
+            const incomingDevice = new Device(dto);
+            const rawChannels = dto.channels ?? [];
+            const mergedChannels = incomingDevice.channels.map((incomingChannel, idx) => {
+                const existingChannel = existingChannelsById.get(incomingChannel.channelId);
+                if (!existingChannel) {
+                    return incomingChannel;
+                }
+                const rawChannelDto: DeviceChannelDto = rawChannels[idx] ?? {
+                    channelId: incomingChannel.channelId,
+                    deviceId: incomingChannel.deviceId,
+                    channelIndex: incomingChannel.channelIndex,
+                    name: incomingChannel.name,
+                    type: incomingChannel.type,
+                    isPrimary: incomingChannel.isPrimary,
+                    isOn: incomingChannel.isOn,
+                    payload: incomingChannel.payload,
+                };
+                return applyMonotonicUpdate(existingChannel, rawChannelDto).channel;
+            });
+
+            return Object.assign(
+                Object.create(Object.getPrototypeOf(incomingDevice)),
+                incomingDevice,
+                { channels: mergedChannels }
+            );
+        });
+    }
+
+    /**
+     * Synchronizes activeWatchdogs with the merged device list:
+     * - Starts watchdogs for channels that are IN_FLIGHT without a matching timer.
+     * - Cancels watchdogs for channels that reached a terminal state or were removed.
+     */
+    private reconcileWatchdogs(devices: Device[]): void {
+        const presentChannelIds = new Set<string>();
+
+        for (const device of devices) {
+            for (const ch of device.channels) {
+                presentChannelIds.add(ch.channelId);
+                if (ch.isPending && ch.pendingCommandId) {
+                    const active = this.activeWatchdogs.get(ch.channelId);
+                    if (!active || active.commandId !== ch.pendingCommandId) {
+                        this.startWatchdog(ch.channelId, ch.pendingCommandId);
+                    }
+                } else if (this.activeWatchdogs.has(ch.channelId)) {
+                    this.cancelWatchdog(ch.channelId);
+                }
+            }
+        }
+
+        for (const channelId of Array.from(this.activeWatchdogs.keys())) {
+            if (!presentChannelIds.has(channelId)) {
+                this.cancelWatchdog(channelId);
+            }
+        }
     }
 
     /**
