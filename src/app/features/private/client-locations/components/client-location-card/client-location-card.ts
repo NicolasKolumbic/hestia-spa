@@ -3,10 +3,11 @@ import { Router } from '@angular/router';
 import { SiteCard, SpaceService } from '@core/index';
 import { LeafletModule } from '@bluehalo/ngx-leaflet';
 import { SiteTypeIconComponent } from "@shared/bussiness/site-type-icon/site-type-icon.component";
+import { Tooltip } from 'primeng/tooltip';
 
 @Component({
   selector: 'hta-client-location-card',
-  imports: [LeafletModule, SiteTypeIconComponent],
+  imports: [LeafletModule, SiteTypeIconComponent, Tooltip],
   templateUrl: './client-location-card.html',
   styleUrl: './client-location-card.css',
 })
