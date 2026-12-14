@@ -1,0 +1,35 @@
+<div class="p-4">
+    <form [formGroup]="cameraForm" class="flex flex-col gap-3">
+        <fieldset class="flex flex-col gap-3">
+            <hta-float-label-input formControlName="name" class="dialog-input"
+                placeholder="Ej: Cámara Entrada Principal" label="Nombre de la cámara *" id="camera-name" />
+
+            <hta-dropdown formControlName="deviceTypeId" class="dialog-input" id="camera-device-type"
+                [options]="deviceTypeOptions()" placeholder="Tipo de cámara *" />
+
+            <hta-dropdown formControlName="gatewayId" class="dialog-input" id="camera-gateway"
+                [options]="gatewayOptions()" placeholder="Gateway (video en vivo)" [allowClear]="true" />
+
+            <hta-dropdown formControlName="zoneId" class="dialog-input" id="camera-zone"
+                [options]="zoneOptions()" placeholder="Espacio / Zona (opcional)" [allowClear]="true" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <hta-float-label-input formControlName="manufacturer" class="dialog-input"
+                    placeholder="Ej: TP-Link" label="Fabricante" id="camera-manufacturer" />
+
+                <hta-float-label-input formControlName="model" class="dialog-input"
+                    placeholder="Ej: Tapo C210" label="Modelo" id="camera-model" />
+            </div>
+
+            <hta-float-label-input formControlName="serialNumber" class="dialog-input"
+                placeholder="Ej: SN-TAPO-001" label="Número de serie (opcional)" id="camera-serial-number" />
+        </fieldset>
+
+        @if (activeSiteName()) {
+            <p class="text-xs text-[var(--surface-500)] dark:text-[var(--surface-400)] flex items-center gap-1.5 pt-1">
+                <i class="pi pi-info-circle text-xs"></i>
+                <span>La cámara se registrará en el sitio activo: <strong>{{ activeSiteName() }}</strong>.</span>
+            </p>
+        }
+    </form>
+</div>
