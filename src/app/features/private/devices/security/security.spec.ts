@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { BehaviorSubject, of } from 'rxjs';
+import { ConfirmationService } from 'primeng/api';
 import { Security } from './security';
 import { DeviceService } from '@core/services/device.service';
 import { Device } from '@core/domain/models/device';
@@ -115,6 +116,8 @@ describe('Security', () => {
       cameraDevices: mockCameraDevicesSignal,
       getAllDevices: jasmine.createSpy('getAllDevices').and.returnValue(of([])),
       createDevice: jasmine.createSpy('createDevice').and.returnValue(of(mockCameraDevice1)),
+      updateDevice: jasmine.createSpy('updateDevice').and.returnValue(of(mockCameraDevice1)),
+      deleteDevice: jasmine.createSpy('deleteDevice').and.returnValue(of(void 0)),
     };
 
     mockCameraStreamService = {
@@ -219,5 +222,42 @@ describe('Security', () => {
     expect(mockDeviceService.getAllDevices).toHaveBeenCalledTimes(2);
     expect(component.showDialog()).toBeFalse();
     expect(component.isSaving()).toBeFalse();
+  });
+
+  it('should open edit dialog for selected camera and call updateDevice on confirmHandler', () => {
+    const updatePayload = {
+      name: 'Cámara Cocina Editada',
+      manufacturer: 'TP-Link',
+      model: 'Tapo C220',
+    };
+
+    component.openEditCameraDialog(mockCameraDevice1);
+    fixture.detectChanges();
+
+    expect(component.showDialog()).toBeTrue();
+    expect(component.selectedCamera()).toBe(mockCameraDevice1);
+    expect(component.dialogTitle()).toBe('Editar cámara');
+
+    component.confirmHandler(updatePayload);
+
+    expect(mockDeviceService.updateDevice).toHaveBeenCalledWith('cam-device-1', updatePayload);
+    expect(mockDeviceService.createDevice).not.toHaveBeenCalled();
+    expect(mockDeviceService.getAllDevices).toHaveBeenCalledTimes(2);
+    expect(component.showDialog()).toBeFalse();
+    expect(component.selectedCamera()).toBeNull();
+  });
+
+  it('should ask confirmation and call deleteDevice when accepted', () => {
+    const confirmationService = fixture.debugElement.injector.get(ConfirmationService);
+    const confirmSpy = spyOn(confirmationService, 'confirm').and.callFake((config: any) => {
+      config.accept?.();
+      return confirmationService;
+    });
+
+    component.confirmDeleteCamera(mockCameraDevice1);
+
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(mockDeviceService.deleteDevice).toHaveBeenCalledWith('cam-device-1');
+    expect(component.isDeletingId()).toBeNull();
   });
 });

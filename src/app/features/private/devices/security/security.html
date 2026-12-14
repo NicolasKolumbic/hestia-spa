@@ -26,7 +26,7 @@
             @for (camera of cameraDevices(); track camera.id) {
                 <div class="bg-[var(--surface-0)] dark:bg-[var(--surface-800)] border border-[var(--surface-200)] dark:border-[var(--surface-700)] rounded-2xl p-5 shadow-sm hover:shadow-md transition-all flex flex-col gap-4">
                     <!-- Card Header -->
-                    <div class="flex items-start justify-between gap-4">
+                    <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
                             <h3 class="font-bold text-lg text-[var(--surface-900)] dark:text-[var(--surface-0)] truncate">
                                 {{ camera.name }}
@@ -42,27 +42,46 @@
                             }
                         </div>
 
-                        <!-- Device Status Badge -->
-                        @switch (camera.status) {
-                            @case ('ONLINE') {
-                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-                                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                    EN LÍNEA
-                                </span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <!-- Device Status Badge -->
+                            @switch (camera.status) {
+                                @case ('ONLINE') {
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                        EN LÍNEA
+                                    </span>
+                                }
+                                @case ('OFFLINE') {
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
+                                        <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                                        DESCONECTADO
+                                    </span>
+                                }
+                                @default {
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                                        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                        DESCONOCIDO
+                                    </span>
+                                }
                             }
-                            @case ('OFFLINE') {
-                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 shrink-0">
-                                    <span class="w-2 h-2 rounded-full bg-red-500"></span>
-                                    DESCONECTADO
-                                </span>
-                            }
-                            @default {
-                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                                    DESCONOCIDO
-                                </span>
-                            }
-                        }
+
+                            <!-- Card Actions -->
+                            <button type="button" (click)="openEditCameraDialog(camera)"
+                                pTooltip="Editar cámara" tooltipPosition="top" aria-label="Editar cámara"
+                                class="p-2 rounded-xl text-[var(--surface-500)] dark:text-[var(--surface-400)] hover:bg-[var(--surface-100)] dark:hover:bg-[var(--surface-700)] hover:text-orange-500 transition-colors cursor-pointer">
+                                <i class="pi pi-pencil text-sm"></i>
+                            </button>
+
+                            <button type="button" (click)="confirmDeleteCamera(camera)"
+                                [disabled]="isDeletingId() === camera.id"
+                                pTooltip="Eliminar cámara" tooltipPosition="top" aria-label="Eliminar cámara"
+                                class="p-2 rounded-xl text-[var(--surface-500)] dark:text-[var(--surface-400)] hover:bg-red-500/10 hover:text-red-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer">
+                                <i class="pi text-sm"
+                                    [class.pi-spin]="isDeletingId() === camera.id"
+                                    [class.pi-spinner]="isDeletingId() === camera.id"
+                                    [class.pi-trash]="isDeletingId() !== camera.id"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Video Player Container -->
@@ -93,8 +112,13 @@
 </div>
 
 @if (showDialog()) {
-    <hta-dialog title="Agregar cámara" labelConfirm="Guardar" [show]="showDialog()" [disabledConfirm]="isSaving()"
-        (cancel)="cancelHandler()" (confirm)="confirmHandler($event)">
-        <hta-camera-form #content />
+    <hta-dialog [title]="dialogTitle()" [labelConfirm]="dialogConfirmLabel()" [show]="showDialog()"
+        [disabledConfirm]="isSaving()" (cancel)="cancelHandler()" (confirm)="confirmHandler($event)">
+        <hta-camera-form [camera]="selectedCamera()" #content />
     </hta-dialog>
 }
+
+<p-confirmDialog header="Eliminar cámara" icon="pi pi-exclamation-triangle" acceptLabel="Eliminar"
+    acceptButtonStyleClass="!bg-red-600 !border-red-600 !text-white px-3 py-1.5" rejectLabel="Cancelar"
+    rejectButtonStyleClass="p-button-text" styleClass="max-w-md py-3 px-4">
+</p-confirmDialog>
