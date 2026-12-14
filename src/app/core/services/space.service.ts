@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { SiteDto } from '../domain/dtos/site.dto';
-import { map, Observable } from 'rxjs';
+import { map, Observable, Subject, tap } from 'rxjs';
 import { SiteCard } from '../domain/models/site-card';
 import { Site } from '../domain/models/site';
 import { toObservable } from "@angular/core/rxjs-interop";
@@ -18,15 +18,17 @@ import { ClientLocationDto } from '@core/domain/dtos/client-location.dto';
 export class SpaceService {
   #http = inject(HttpClient);
   #selectedSpace = signal<SiteCard | null>(null);
+  #sitesChangedSubject = new Subject<void>();
   #environment = inject(Environment);
 
   #apiUrl = `${this.#environment.apiUrl}/sites`;
 
-  setSite(site: SiteCard): void {
+  setSite(site: SiteCard | null): void {
     this.#selectedSpace.set(site);
   }
 
   selectedSite$ = toObservable(this.#selectedSpace);
+  readonly sitesChanged$ = this.#sitesChangedSubject.asObservable();
 
   getAll(): Observable<QueryResponse<SiteCard>> {
     return this.#http.get<QueryResponse<ClientLocationManagmentDto>>(`${this.#apiUrl}`).pipe(
@@ -54,7 +56,9 @@ export class SpaceService {
   }
 
   create(site: SiteDto): Observable<Site> {
-    return this.#http.post<Site>(`${this.#apiUrl}`, site);
+    return this.#http.post<Site>(`${this.#apiUrl}`, site).pipe(
+      tap(() => this.#sitesChangedSubject.next()),
+    );
   }
 
   update(site: SiteDto): Observable<Site> {
@@ -72,23 +76,31 @@ export class SpaceService {
       type: site.type,
       status: site.status,
       timezone: site.timezone || 'America/Argentina/Cordoba',
-    });
+    }).pipe(
+      tap(() => this.#sitesChangedSubject.next()),
+    );
   }
 
   inative(siteId: string): Observable<Site> {
     return this.#http.put<Site>(`${this.#apiUrl}/${siteId}/inative`, {
       siteId,
-    });
+    }).pipe(
+      tap(() => this.#sitesChangedSubject.next()),
+    );
   }
 
   active(siteId: string): Observable<Site> {
     return this.#http.put<Site>(`${this.#apiUrl}/${siteId}/active`, {
       siteId,
-    });
+    }).pipe(
+      tap(() => this.#sitesChangedSubject.next()),
+    );
   }
 
   delete(siteId: string): Observable<void> {
-    return this.#http.delete<void>(`${this.#apiUrl}/${siteId}`);
+    return this.#http.delete<void>(`${this.#apiUrl}/${siteId}`).pipe(
+      tap(() => this.#sitesChangedSubject.next()),
+    );
   }
 
   getTopology(): Observable<PermissionScope[]> {

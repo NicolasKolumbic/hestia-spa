@@ -42,6 +42,16 @@ export class SiteDropdown implements OnInit {
   siteForm = { id: 0, name: '', icon: 'pi pi-home', address: '' };
 
   ngOnInit() {
+    this.#loadSites();
+
+    this.#siteService.sitesChanged$
+      ?.pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe(() => {
+        this.#loadSites();
+      });
+  }
+
+  #loadSites(): void {
     this.#siteService.getAll()
       .pipe(
         tap((response: QueryResponse<SiteCard>) => this.#buildMenuItems(response.items)),
@@ -51,16 +61,22 @@ export class SiteDropdown implements OnInit {
         const sites = response.items;
         this.sites.set(sites);
 
-        if (sites.length === 0) return;
+        if (sites.length === 0) {
+          this.currentSite.set(null);
+          localStorage.removeItem(LAST_SITE_KEY);
+          this.#siteService.setSite(null);
+          return;
+        }
 
-        // 1. Recuperar el último sitio navegado desde localStorage
-        const savedSiteId = localStorage.getItem(LAST_SITE_KEY);
-        const matchedSite = sites.find((s) => s.siteId === savedSiteId);
+        // 1. Mantener el sitio actual o recuperar el último sitio navegado desde localStorage
+        const preferredSiteId = this.currentSite()?.id || localStorage.getItem(LAST_SITE_KEY);
+        const matchedSite = sites.find((s) => s.siteId === preferredSiteId);
 
         // 2. Si existe y el usuario tiene acceso, seleccionarlo; de lo contrario, el primero
         const initialSite = matchedSite ?? sites[0];
         const matchedMenuItem = this.menuItems().find((item) => item.id === initialSite.siteId) ?? this.menuItems()[0];
 
+        localStorage.setItem(LAST_SITE_KEY, initialSite.siteId);
         this.currentSite.set(matchedMenuItem);
         this.#siteService.setSite(initialSite);
       });
