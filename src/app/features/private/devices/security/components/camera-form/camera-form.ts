@@ -1,7 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DeviceDto } from '@core/domain/dtos/device.dto';
+import { Device } from '@core/domain/models/device';
 import { DeviceType } from '@core/domain/models/device-type';
 import { DeviceTypeService } from '@core/services/device-type.service';
 import { GatewayService, GatewaySummary } from '@core/services/gateway.service';
@@ -11,16 +12,20 @@ import { DropdownOption } from '@shared/abstractions/dropdown/dropdown-option';
 import { Dropdown } from '@shared/components/dropdown/dropdown';
 import { FloatLabelInput } from '@shared/components/float-label-input/float-label-input';
 import { MessageService } from 'primeng/api';
+import { TooltipModule } from 'primeng/tooltip';
 import { catchError, of } from 'rxjs';
 
 @Component({
   selector: 'hta-camera-form',
-  imports: [ReactiveFormsModule, FloatLabelInput, Dropdown],
+  imports: [ReactiveFormsModule, FloatLabelInput, Dropdown, TooltipModule],
   templateUrl: './camera-form.html',
   styleUrl: './camera-form.css',
 })
-export class CameraForm implements DialogContent {
+export class CameraForm implements DialogContent, OnInit {
+  readonly camera = input<Device | null>(null);
+
   readonly #formBuilder = inject(FormBuilder);
+  readonly #destroyRef = inject(DestroyRef);
   readonly #spaceService = inject(SpaceService);
   readonly #deviceTypeService = inject(DeviceTypeService);
   readonly #zoneService = inject(ZoneService);
@@ -29,10 +34,15 @@ export class CameraForm implements DialogContent {
 
   readonly #activeSiteId = signal<string | null>(null);
   readonly #gateways = signal<GatewaySummary[]>([]);
+  #gatewaysLoaded = false;
+  #copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly deviceTypeOptions = signal<DropdownOption[]>([]);
   readonly zoneOptions = signal<DropdownOption[]>([]);
   readonly activeSiteName = signal<string>('');
+  readonly copiedId = signal<boolean>(false);
+
+  readonly isEditMode = computed<boolean>(() => Boolean(this.camera()));
 
   readonly gatewayOptions = computed<DropdownOption[]>(() => {
     const siteId = this.#activeSiteId();
@@ -60,11 +70,21 @@ export class CameraForm implements DialogContent {
       siteId: ['', Validators.required],
     });
 
+    this.#destroyRef.onDestroy(() => {
+      if (this.#copyResetTimer) {
+        clearTimeout(this.#copyResetTimer);
+        this.#copyResetTimer = null;
+      }
+    });
+
     this.#spaceService.selectedSite$.pipe(takeUntilDestroyed()).subscribe((site) => {
-      const siteId = site?.siteId ?? '';
-      this.#activeSiteId.set(siteId || null);
+      const cameraSiteId = this.camera()?.siteId;
+      const effectiveSiteId = cameraSiteId || site?.siteId || '';
+      this.#activeSiteId.set(effectiveSiteId || null);
       this.activeSiteName.set(site?.name ?? '');
-      this.cameraForm.get('siteId')?.setValue(siteId);
+      if (!cameraSiteId || !this.cameraForm.get('siteId')?.value) {
+        this.cameraForm.get('siteId')?.setValue(effectiveSiteId);
+      }
       this.#syncGatewaySelection();
     });
 
@@ -92,7 +112,7 @@ export class CameraForm implements DialogContent {
         this.deviceTypeOptions.set(options);
 
         const currentValue = this.cameraForm.get('deviceTypeId')?.value;
-        if (!currentValue && options.length === 1) {
+        if (!this.isEditMode() && !currentValue && options.length === 1) {
           this.cameraForm.get('deviceTypeId')?.setValue(options[0].value);
         }
       });
@@ -133,9 +153,52 @@ export class CameraForm implements DialogContent {
         }),
       )
       .subscribe((gateways) => {
+        this.#gatewaysLoaded = true;
         this.#gateways.set(gateways);
         this.#syncGatewaySelection();
       });
+  }
+
+  ngOnInit(): void {
+    const current = this.camera();
+    if (!current) {
+      return;
+    }
+
+    const effectiveSiteId = current.siteId || this.#activeSiteId() || '';
+    if (effectiveSiteId) {
+      this.#activeSiteId.set(effectiveSiteId);
+    }
+
+    this.cameraForm.patchValue({
+      name: current.name ?? '',
+      deviceTypeId: current.deviceTypeId ?? '',
+      gatewayId: current.gatewayId ?? '',
+      zoneId: current.zoneId ?? '',
+      manufacturer: current.manufacturer ?? '',
+      model: current.model ?? '',
+      serialNumber: current.serialNumber ?? '',
+      siteId: effectiveSiteId,
+    });
+
+    if (current.deviceTypeId) {
+      this.cameraForm.get('deviceTypeId')?.disable({ emitEvent: false });
+    }
+  }
+
+  copyDeviceId(): void {
+    const id = this.camera()?.id;
+    if (!id) {
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(id).then(() => {
+        this.#markCopied();
+      });
+    } else {
+      this.#markCopied();
+    }
   }
 
   getForm(): FormGroup {
@@ -147,12 +210,24 @@ export class CameraForm implements DialogContent {
   }
 
   getData<T>(): T {
-    const raw = this.cameraForm.value;
+    const raw = this.cameraForm.getRawValue();
+    const editing = this.isEditMode();
+
     const payload: Partial<DeviceDto> = {
       name: this.#trimOrEmpty(raw.name),
-      deviceTypeId: this.#trimOrEmpty(raw.deviceTypeId),
-      siteId: this.#trimOrEmpty(raw.siteId),
     };
+
+    const siteId = this.#trimOrEmpty(raw.siteId);
+    if (siteId) {
+      payload.siteId = siteId;
+    }
+
+    const deviceTypeId = this.#trimOrEmpty(raw.deviceTypeId);
+    if (!editing && deviceTypeId) {
+      payload.deviceTypeId = deviceTypeId;
+    } else if (editing && deviceTypeId && !this.camera()?.deviceTypeId) {
+      payload.deviceTypeId = deviceTypeId;
+    }
 
     const gatewayId = this.#trimOrEmpty(raw.gatewayId);
     if (gatewayId) {
@@ -165,21 +240,37 @@ export class CameraForm implements DialogContent {
     }
 
     const manufacturer = this.#trimOrEmpty(raw.manufacturer);
-    if (manufacturer) {
+    if (editing || manufacturer) {
       payload.manufacturer = manufacturer;
     }
 
     const model = this.#trimOrEmpty(raw.model);
-    if (model) {
+    if (editing || model) {
       payload.model = model;
     }
 
     const serialNumber = this.#trimOrEmpty(raw.serialNumber);
-    if (serialNumber) {
+    if (editing || serialNumber) {
       payload.serialNumber = serialNumber;
     }
 
     return payload as T;
+  }
+
+  #markCopied(): void {
+    this.copiedId.set(true);
+    this.#messageService?.add({
+      severity: 'info',
+      summary: 'ID copiado',
+      detail: 'El UUID de la cámara se copió al portapapeles.',
+    });
+    if (this.#copyResetTimer) {
+      clearTimeout(this.#copyResetTimer);
+    }
+    this.#copyResetTimer = setTimeout(() => {
+      this.copiedId.set(false);
+      this.#copyResetTimer = null;
+    }, 2000);
   }
 
   #isCameraDeviceType(deviceType: DeviceType): boolean {
@@ -189,6 +280,10 @@ export class CameraForm implements DialogContent {
   }
 
   #syncGatewaySelection(): void {
+    if (!this.#gatewaysLoaded) {
+      return;
+    }
+
     const options = this.gatewayOptions();
     const control = this.cameraForm.get('gatewayId');
     if (!control) {
@@ -200,7 +295,7 @@ export class CameraForm implements DialogContent {
       control.setValue('');
     }
 
-    if (!control.value && options.length === 1) {
+    if (!this.isEditMode() && !control.value && options.length === 1) {
       control.setValue(options[0].value);
     }
   }

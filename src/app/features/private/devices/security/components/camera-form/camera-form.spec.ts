@@ -7,6 +7,7 @@ import { GatewayService, GatewaySummary } from '@core/services/gateway.service';
 import { SpaceService, ZoneService } from '@core/index';
 import { DeviceType } from '@core/domain/models/device-type';
 import { DeviceDto } from '@core/domain/dtos/device.dto';
+import { Device } from '@core/domain/models/device';
 
 describe('CameraForm', () => {
   let component: CameraForm;
@@ -93,5 +94,46 @@ describe('CameraForm', () => {
   it('should mark form invalid when name is blank whitespace', () => {
     component.cameraForm.patchValue({ name: '   ' });
     expect(component.isInvalid()).toBeTrue();
+  });
+
+  it('should prefill camera fields in edit mode, disable deviceTypeId, and omit deviceTypeId from update payload', () => {
+    const existingCamera = new Device({
+      id: 'cam-edit-1',
+      name: 'Cámara Cocina',
+      siteId: 'site-1',
+      zoneId: 'zone-1',
+      gatewayId: 'gw-1',
+      deviceTypeId: 'dt-cam',
+      manufacturer: 'TP-Link',
+      model: 'Tapo C210',
+      serialNumber: 'SN-123',
+      status: 'ONLINE',
+      channels: [],
+    });
+
+    const editFixture = TestBed.createComponent(CameraForm);
+    editFixture.componentRef.setInput('camera', existingCamera);
+    editFixture.detectChanges();
+
+    const editComponent = editFixture.componentInstance;
+    expect(editComponent.isEditMode()).toBeTrue();
+    expect(editComponent.cameraForm.get('name')?.value).toBe('Cámara Cocina');
+    expect(editComponent.cameraForm.get('gatewayId')?.value).toBe('gw-1');
+    expect(editComponent.cameraForm.get('zoneId')?.value).toBe('zone-1');
+    expect(editComponent.cameraForm.get('deviceTypeId')?.disabled).toBeTrue();
+    expect(editFixture.nativeElement.textContent).toContain('cam-edit-1');
+
+    editComponent.cameraForm.patchValue({ name: 'Cámara Cocina Nueva', model: '' });
+    const updatePayload = editComponent.getData<Partial<DeviceDto>>();
+    expect(updatePayload).toEqual({
+      name: 'Cámara Cocina Nueva',
+      siteId: 'site-1',
+      gatewayId: 'gw-1',
+      zoneId: 'zone-1',
+      manufacturer: 'TP-Link',
+      model: '',
+      serialNumber: 'SN-123',
+    });
+    expect('deviceTypeId' in updatePayload).toBeFalse();
   });
 });

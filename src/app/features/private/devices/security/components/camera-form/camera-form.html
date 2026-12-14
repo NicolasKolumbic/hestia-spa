@@ -1,17 +1,37 @@
 <div class="p-4">
+    @if (isEditMode() && camera()?.id) {
+        <div class="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-200)] dark:border-[var(--surface-700)] bg-[var(--surface-50)] dark:bg-[var(--surface-900)] px-3 py-2">
+            <div class="min-w-0">
+                <span class="block text-[11px] font-semibold uppercase tracking-wider text-[var(--surface-500)] dark:text-[var(--surface-400)]">
+                    ID de cámara (cameras.yml)
+                </span>
+                <code class="block truncate text-xs text-[var(--surface-800)] dark:text-[var(--surface-200)]">
+                    {{ camera()?.id }}
+                </code>
+            </div>
+            <button type="button" (click)="copyDeviceId()"
+                [pTooltip]="copiedId() ? 'Copiado' : 'Copiar ID'"
+                class="shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--surface-600)] dark:text-[var(--surface-300)] hover:bg-[var(--surface-200)] dark:hover:bg-[var(--surface-700)] hover:text-orange-500 transition-colors cursor-pointer">
+                <i class="pi text-xs" [class.pi-check]="copiedId()" [class.pi-copy]="!copiedId()"></i>
+                <span>{{ copiedId() ? 'Copiado' : 'Copiar' }}</span>
+            </button>
+        </div>
+    }
+
     <form [formGroup]="cameraForm" class="flex flex-col gap-3">
         <fieldset class="flex flex-col gap-3">
             <hta-float-label-input formControlName="name" class="dialog-input"
                 placeholder="Ej: Cámara Entrada Principal" label="Nombre de la cámara *" id="camera-name" />
 
             <hta-dropdown formControlName="deviceTypeId" class="dialog-input" id="camera-device-type"
-                [options]="deviceTypeOptions()" placeholder="Tipo de cámara *" />
+                [options]="deviceTypeOptions()" placeholder="Tipo de cámara *"
+                [disabled]="isEditMode() && !!camera()?.deviceTypeId" />
 
             <hta-dropdown formControlName="gatewayId" class="dialog-input" id="camera-gateway"
-                [options]="gatewayOptions()" placeholder="Gateway (video en vivo)" [allowClear]="true" />
+                [options]="gatewayOptions()" placeholder="Gateway (video en vivo)" [allowClear]="!isEditMode()" />
 
             <hta-dropdown formControlName="zoneId" class="dialog-input" id="camera-zone"
-                [options]="zoneOptions()" placeholder="Espacio / Zona (opcional)" [allowClear]="true" />
+                [options]="zoneOptions()" placeholder="Espacio / Zona (opcional)" [allowClear]="!isEditMode()" />
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <hta-float-label-input formControlName="manufacturer" class="dialog-input"
@@ -25,7 +45,7 @@
                 placeholder="Ej: SN-TAPO-001" label="Número de serie (opcional)" id="camera-serial-number" />
         </fieldset>
 
-        @if (activeSiteName()) {
+        @if (!isEditMode() && activeSiteName()) {
             <p class="text-xs text-[var(--surface-500)] dark:text-[var(--surface-400)] flex items-center gap-1.5 pt-1">
                 <i class="pi pi-info-circle text-xs"></i>
                 <span>La cámara se registrará en el sitio activo: <strong>{{ activeSiteName() }}</strong>.</span>
