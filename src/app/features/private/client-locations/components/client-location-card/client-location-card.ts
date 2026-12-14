@@ -13,8 +13,10 @@ import { Tooltip } from 'primeng/tooltip';
 })
 export class ClientLocationCard {
   site = input.required<SiteCard>();
+  deleting = input<boolean>(false);
 
   selectedSite = output<SiteCard>();
+  deleteSite = output<SiteCard>();
   refresh = output<void>();
 
   #router = inject(Router);
@@ -26,6 +28,10 @@ export class ClientLocationCard {
 
   markToSite(site: SiteCard): void {
     this.selectedSite.emit(site);
+  }
+
+  requestDelete(): void {
+    this.deleteSite.emit(this.site());
   }
 
   active(): void {

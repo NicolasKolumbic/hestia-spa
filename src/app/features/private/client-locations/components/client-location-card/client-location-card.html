@@ -12,25 +12,31 @@
                 </p>
             </div>
             <div class="flex flex-col">
-                <button (click)="editSite()" pTooltip="Editar locación"
-                    class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500 transition-all">
+                <button type="button" (click)="editSite()" pTooltip="Editar locación" aria-label="Editar locación"
+                    class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500 transition-all cursor-pointer">
                     <i class="pi pi-pencil text-sm"></i>
                 </button>
-                <button (click)="markToSite(site())" pTooltip="Ubicar en mapa" class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500
-                transition-all">
+                <button type="button" (click)="markToSite(site())" pTooltip="Ubicar en mapa" aria-label="Ubicar en mapa"
+                    class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500 transition-all cursor-pointer">
                     <i class="icon-map-and-marker text-2xl"></i>
                 </button>
                 @if(!site().isActive) {
-                <button (click)="active()" pTooltip="Activar Cliente"
-                    class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500 transition-all">
+                <button type="button" (click)="active()" pTooltip="Activar sitio" aria-label="Activar sitio"
+                    class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500 transition-all cursor-pointer">
                     <i class="pi pi-check text-sm"></i>
                 </button>
                 } @else {
-                <button (click)="inactive()" pTooltip="Inactivar Cliente"
-                    class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500 transition-all">
+                <button type="button" (click)="inactive()" pTooltip="Inactivar sitio" aria-label="Inactivar sitio"
+                    class="p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-orange-500 transition-all cursor-pointer">
                     <i class="pi pi-times text-sm"></i>
                 </button>
                 }
+                <button type="button" (click)="requestDelete()" [disabled]="deleting()" pTooltip="Eliminar sitio"
+                    aria-label="Eliminar sitio"
+                    class="p-2.5 rounded-xl hover:bg-red-500/10 text-slate-400 hover:text-red-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer">
+                    <i class="pi text-sm" [class.pi-spin]="deleting()" [class.pi-spinner]="deleting()"
+                        [class.pi-trash]="!deleting()"></i>
+                </button>
             </div>
 
         </div>
