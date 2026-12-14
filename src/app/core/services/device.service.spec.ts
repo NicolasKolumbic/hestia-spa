@@ -999,4 +999,44 @@ describe('DeviceService', () => {
       expect(cancelSpy).toHaveBeenCalledWith('ch-removed');
     });
   });
+
+  describe('updateDevice and deleteDevice', () => {
+    it('should PUT updated device fields and preserve existing channels when response omits channels', () => {
+      service.devices.set([mockCameraDevice, mockLightDevice]);
+
+      service.updateDevice('cam-1', { name: 'Cámara Living Editada', model: 'Tapo C220' }).subscribe();
+      const req = httpMock.expectOne('http://localhost:3000/api/devices/cam-1');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ name: 'Cámara Living Editada', model: 'Tapo C220' });
+
+      req.flush({
+        id: 'cam-1',
+        name: 'Cámara Living Editada',
+        model: 'Tapo C220',
+        status: 'ONLINE',
+        channels: [],
+      });
+
+      const updated = service.devices().find((d) => d.id === 'cam-1')!;
+      expect(updated.name).toBe('Cámara Living Editada');
+      expect(updated.model).toBe('Tapo C220');
+      expect(updated.channels.length).toBe(1);
+      expect(service.cameraDevices().length).toBe(1);
+    });
+
+    it('should DELETE device, remove it from signal, and cancel active watchdogs for its channels', () => {
+      service.devices.set([mockCameraDevice, mockLightDevice]);
+      service.startWatchdog('ch-cam', 'cmd-1');
+      const cancelSpy = spyOn(service, 'cancelWatchdog').and.callThrough();
+
+      service.deleteDevice('cam-1').subscribe();
+      const req = httpMock.expectOne('http://localhost:3000/api/devices/cam-1');
+      expect(req.request.method).toBe('DELETE');
+      req.flush(null);
+
+      expect(cancelSpy).toHaveBeenCalledWith('ch-cam');
+      expect(service.devices().some((d) => d.id === 'cam-1')).toBeFalse();
+      expect(service.cameraDevices().length).toBe(0);
+    });
+  });
 });

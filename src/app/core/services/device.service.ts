@@ -161,6 +161,43 @@ export class DeviceService implements OnDestroy {
         );
     }
 
+    updateDevice(deviceId: string, device: Partial<DeviceDto>): Observable<Device> {
+        return this.#http.put<DeviceDto>(`${this.#apiUrl}/${deviceId}`, device).pipe(
+            map(deviceDto => new Device(deviceDto)),
+            tap(updatedDevice => {
+                this.devices.update(devices =>
+                    devices.map(existing => {
+                        if (existing.deviceId !== deviceId) {
+                            return existing;
+                        }
+                        // Preserve loaded channels if PUT response omits relation
+                        const mergedChannels =
+                            updatedDevice.channels.length > 0 ? updatedDevice.channels : existing.channels;
+                        return Object.assign(
+                            Object.create(Object.getPrototypeOf(updatedDevice)),
+                            updatedDevice,
+                            { channels: mergedChannels }
+                        );
+                    })
+                );
+            })
+        );
+    }
+
+    deleteDevice(deviceId: string): Observable<void> {
+        return this.#http.delete<void>(`${this.#apiUrl}/${deviceId}`).pipe(
+            tap(() => {
+                const target = this.devices().find(d => d.deviceId === deviceId);
+                if (target) {
+                    for (const ch of target.channels) {
+                        this.cancelWatchdog(ch.channelId);
+                    }
+                }
+                this.devices.update(devices => devices.filter(d => d.deviceId !== deviceId));
+            })
+        );
+    }
+
     getAllDevices(): Observable<Device[]> {
         return this.#http.get<DeviceDto[]>(`${this.#apiUrl}`).pipe(
             map((deviceDtos) => this.mergeFetchedDevicesMonotonically(deviceDtos)),
