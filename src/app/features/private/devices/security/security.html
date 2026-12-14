@@ -10,11 +10,13 @@
             </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                 {{ totalCameras() }} {{ totalCameras() === 1 ? 'cámara disponible' : 'cámaras disponibles' }}
             </span>
+
+            <hta-button label="Agregar cámara" icon="pi-plus" (click)="openAddCameraDialog()" />
         </div>
     </div>
 
@@ -82,9 +84,17 @@
             <h3 class="text-lg font-semibold text-[var(--surface-900)] dark:text-[var(--surface-0)] mb-1">
                 No hay cámaras registradas
             </h3>
-            <p class="text-sm text-[var(--surface-500)] dark:text-[var(--surface-400)] max-w-md">
+            <p class="text-sm text-[var(--surface-500)] dark:text-[var(--surface-400)] max-w-md mb-5">
                 Las cámaras vinculadas a tu Gateway Hestia aparecerán automáticamente en este panel de monitoreo.
             </p>
+            <hta-button label="Agregar cámara" icon="pi-plus" (click)="openAddCameraDialog()" />
         </div>
     }
 </div>
+
+@if (showDialog()) {
+    <hta-dialog title="Agregar cámara" labelConfirm="Guardar" [show]="showDialog()" [disabledConfirm]="isSaving()"
+        (cancel)="cancelHandler()" (confirm)="confirmHandler($event)">
+        <hta-camera-form #content />
+    </hta-dialog>
+}

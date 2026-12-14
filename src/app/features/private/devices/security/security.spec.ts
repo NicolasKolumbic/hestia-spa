@@ -1,12 +1,15 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { Security } from './security';
 import { DeviceService } from '@core/services/device.service';
 import { Device } from '@core/domain/models/device';
 import { CameraStreamService } from '@core/services/camera-stream.service';
 import { CameraPlayer } from './components/camera-player/camera-player';
+import { DeviceTypeService } from '@core/services/device-type.service';
+import { GatewayService } from '@core/services/gateway.service';
+import { SpaceService, ZoneService } from '@core/index';
 
 describe('Security', () => {
   let component: Security;
@@ -111,11 +114,14 @@ describe('Security', () => {
       devices: mockDevicesSignal,
       cameraDevices: mockCameraDevicesSignal,
       getAllDevices: jasmine.createSpy('getAllDevices').and.returnValue(of([])),
+      createDevice: jasmine.createSpy('createDevice').and.returnValue(of(mockCameraDevice1)),
     };
 
     mockCameraStreamService = {
       resolveCameraStream: jasmine.createSpy('resolveCameraStream').and.returnValue(of(null)),
     };
+
+    const siteSubject = new BehaviorSubject<any>({ siteId: 'site-1', name: 'Casa Rosario' });
 
     await TestBed.configureTestingModule({
       imports: [Security],
@@ -123,6 +129,10 @@ describe('Security', () => {
         provideZonelessChangeDetection(),
         { provide: DeviceService, useValue: mockDeviceService },
         { provide: CameraStreamService, useValue: mockCameraStreamService },
+        { provide: SpaceService, useValue: { selectedSite$: siteSubject.asObservable() } },
+        { provide: DeviceTypeService, useValue: { findAll: jasmine.createSpy('findAll').and.returnValue(of([])) } },
+        { provide: GatewayService, useValue: { findAll: jasmine.createSpy('findAll').and.returnValue(of([])) } },
+        { provide: ZoneService, useValue: { getAllZones: jasmine.createSpy('getAllZones').and.returnValue(of([])) } },
       ],
     })
     .compileComponents();
@@ -179,5 +189,35 @@ describe('Security', () => {
     const players = fixture.debugElement.queryAll(By.directive(CameraPlayer));
     expect(players.length).toBe(0);
     expect(fixture.nativeElement.textContent).toContain('No hay cámaras registradas');
+    expect(fixture.nativeElement.textContent).toContain('Agregar cámara');
+  });
+
+  it('should render Agregar cámara button in header and open dialog on click', () => {
+    const addButton = fixture.debugElement.query(By.css('hta-button'));
+    expect(addButton).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('Agregar cámara');
+
+    component.openAddCameraDialog();
+    fixture.detectChanges();
+
+    expect(component.showDialog()).toBeTrue();
+    expect(fixture.debugElement.query(By.css('hta-camera-form'))).toBeTruthy();
+  });
+
+  it('should create camera device and refresh list on confirmHandler', () => {
+    const payload = {
+      name: 'Cámara Jardín',
+      deviceTypeId: 'dt-cam-1',
+      siteId: 'site-1',
+      gatewayId: 'gw-1',
+    };
+
+    component.openAddCameraDialog();
+    component.confirmHandler(payload);
+
+    expect(mockDeviceService.createDevice).toHaveBeenCalledWith(payload);
+    expect(mockDeviceService.getAllDevices).toHaveBeenCalledTimes(2);
+    expect(component.showDialog()).toBeFalse();
+    expect(component.isSaving()).toBeFalse();
   });
 });
