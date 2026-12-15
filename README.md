@@ -1,59 +1,53 @@
-# HestiaSpa
+# Hestia SPA (`hestia-spa`)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.3.13.
+Aplicación web cliente de la plataforma **Hestia IoT**, desarrollada con **Angular 20** (arquitectura *zoneless* basada en Signals), **PrimeNG 20**, **Tailwind CSS 4**, **Leaflet** y **Socket.IO Client**.
 
-## Development server
+## Arquitectura y seguridad en cliente
 
-To start a local development server, run:
+- **Angular 20 Zoneless + Signals:** gestión de estado reactivo mediante `signal()` y `computed()`, con limpieza automática de suscripciones (`takeUntilDestroyed()`) y destrucción de mapas Leaflet en `ngOnDestroy`.
+- **Autenticación y sesión multi-pestaña:**
+  - Sesiones transportadas exclusivamente por cookie HttpOnly `Authentication` (`withCredentials: true`).
+  - Hidratación multi-pestaña en `authGuard` mediante `AuthService.ensureSessionHydrated()` contra `GET /api/auth/me` (recuperando perfil y organizaciones activas).
+  - Flujos de inicio de sesión, registro público (`/auth/registro`), recuperación y verificación 2FA TOTP (`/2fa/authenticate`, `/2fa/generate`, `/2fa/turn-on`) con estado reactivo por signals.
+  - Manejo global de expiración/revocación `HTTP 401` en `authInterceptor`, cierre resiliente en logout (`sessionReset$`, desconexión de `WebSocketService` configurado con `autoConnect: false`, y limpieza de estado en memoria vía `DeviceService.resetState()`).
+- **Contexto multi-tenant:** `clientContextInterceptor` inyecta automáticamente la cabecera `x-client-id` (leída desde `AuthService.activeClientId`) únicamente hacia `environment.apiUrl`.
+- **Sincronización en tiempo real (WebSocket):**
+  - `DeviceService` aplica reconciliación monotónica tanto sobre eventos `channelUpdate` como al recargar el catálogo (`mergeFetchedDevicesMonotonically()`, `reconcileWatchdogs()`, `arePayloadsEqual()`), preservando el watchdog ante `HTTP 409` y evaluando `DeviceChannel.isUncertain` por precedencia temporal.
+  - `WeatherService` re-suscribe automáticamente `subscribe_weather` al reconectarse el socket.
 
-```bash
-ng serve
-```
+## Módulos funcionales principales
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+- **Autenticación y Seguridad (`/auth/*`, `/platform/settings`):** login, registro (`/auth/registro`), recuperación y configuración 2FA (`TwoFactorSetupComponent`).
+- **Gestión Multi-Tenant (`/platform/clients-managment`):** alta, edición, activación/desactivación y asignación de propietarios (`ClientManagment.setOwner()`).
+- **Sedes y Espacios (`/platform/clients-locations`, `/platform/spaces`):**
+  - Mapa interactivo Leaflet (`RenderMap`) con popups sanitizados vía nodos DOM (`textContent`, protección anti-XSS) y coordenadas numéricas estrictas.
+  - Eliminación confirmada de sedes desde `ClientLocationCard` + `ConfirmDialog` + reselección de mapa y sincronización global reactiva `SpaceService.sitesChanged$` ↔ `SiteDropdown`.
+  - CRUD completo de zonas/espacios en `SpaceDetail` con normalización de PK `id` y `ConfirmDialog` único.
+- **Dispositivos (`/platform/dispositivos/*`):**
+  - **Iluminación (`/iluminacion`):** control SWITCH/DIMMER/RGB con debounce de 300 ms, transición pendiente confirmada por hardware ESP32-C3 y watchdog de incertidumbre.
+  - **Clima (`/clima`):** controles inmutables con persistencia real debounced (300 ms) hacia `PUT /api/device-channels/:id` y widget meteorológico en tiempo real.
+  - **Seguridad y Cámaras (`/seguridad`):** CRUD completo de cámaras IP (`CameraForm` alta/edición + selector de Gateway vía `GatewayService` + copia rápida de UUID para `cameras.yml`, `DeviceService.updateDevice()`/`deleteDevice()`, `ConfirmDialog`) y reproductor WebRTC/WHEP (`WhepPlayerService` + `CameraPlayer` con aislamiento `#sessionAttemptId`, timeout POST WHEP independiente de 15 s y detección de stall restringida a video).
+  - **Energía (`/energia`):** supervisión de sensores y consumo.
+- **Gestión de Accesos (`/platform/access-managment`):** métricas, filtros reactivos, árbol recursivo de scopes (`AccessManagmentScope`, `ScopeDropdown`) y diff deduplicado de asignaciones.
 
-## Code scaffolding
+## Configuración de entornos y despliegue
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+La URL del backend se configura en `src/environments/environment.ts` (y su equivalente de producción) mediante `environment.apiUrl`, `environment.socketUrl` y `environment.gatewayUrl`.
 
-```bash
-ng generate component component-name
-```
+El despliegue en **Vercel** utiliza `vercel.json` con rewrites SPA para servir `/index.html` en todas las rutas cliente (preservando `/assets/*` y archivos estáticos con extensión).
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
+## Comandos de desarrollo, compilación y pruebas
 
 ```bash
-ng test
+# Instalar dependencias
+npm install
+
+# Servidor de desarrollo (http://localhost:4200)
+npm start
+
+# Compilación de producción (dist/)
+npm run build
+
+# Pruebas unitarias (Karma / Jasmine)
+npm test
 ```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
